@@ -39,11 +39,13 @@ screen -ls # show list of `screen` session. servers ran on `screen`
 ### 1. Build the editor
 
 ```bash
+npm ci
 npm run build:app
 ```
 
-This writes `dist-app/`, a folder of static files. Serve it with any static web server, at a domain
-root or under a sub path - for example:
+`npm ci` installs exactly the versions in `package-lock.json`. The build writes `dist-app/`, a folder
+of static files. Serve it with any static web server, at a domain root or under a sub path - for
+example:
 
 ```bash
 npx serve dist-app
