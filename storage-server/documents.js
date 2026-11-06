@@ -13,6 +13,10 @@ import { formatHtml } from './format-html.js'
  *     assets/           the original image bytes under their original names
  *     checksums.txt     sha256 per file, in sha256sum format
  *
+ * The sha256 of `document.html` - the same line `checksums.txt` holds for it, and what `sha256sum
+ * document.html` prints - is returned by a save and by a load as `documentSha256`, so the editor can
+ * show which file it has open.
+ *
  * `document.html` references an image as `./assets/gambar1.1.png`, which is a real relative path:
  * opening the file straight from the folder in a browser renders it. Nothing here is encoded,
  * encrypted or renamed, so every part of a document can be read and edited with ordinary tools.
@@ -125,7 +129,8 @@ export const writeDocument = async (dataDir, name, payload, assets = []) => {
   }
 
   // Laid out so a person can read and edit it; only the gaps between blocks are touched.
-  await fs.writeFile(path.join(dir, DOCUMENT_FILE), formatHtml(payload.html), 'utf8')
+  const html = Buffer.from(formatHtml(payload.html), 'utf8')
+  await fs.writeFile(path.join(dir, DOCUMENT_FILE), html)
   await fs.writeFile(
     path.join(dir, SETTINGS_FILE),
     `${JSON.stringify(
@@ -148,14 +153,18 @@ export const writeDocument = async (dataDir, name, payload, assets = []) => {
     'utf8',
   )
   await writeChecksums(dir)
-  return { assets: written, missing }
+  return { assets: written, missing, documentSha256: sha256(html) }
 }
 
 export const readDocumentFolder = async (dataDir, name) => {
   const dir = documentDir(dataDir, name)
-  const html = await fs.readFile(path.join(dir, DOCUMENT_FILE), 'utf8')
+  // Hashed as the bytes on disk, before any decoding, so it matches `checksums.txt` - and a file
+  // edited by hand since the last save shows a different one.
+  const bytes = await fs.readFile(path.join(dir, DOCUMENT_FILE))
+  const html = bytes.toString('utf8')
   const settings = (await readJson(path.join(dir, SETTINGS_FILE), {})) || {}
   return {
+    documentSha256: sha256(bytes),
     document: {
       id: settings.id || name,
       filename: settings.filename || name,

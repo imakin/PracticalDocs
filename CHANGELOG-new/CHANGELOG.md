@@ -1,3 +1,15 @@
+### The Save Status Shows Which Document Is Open: The Front Of Its Checksum
+
+- `Asked For By The User`: the save status button at the top right shows the first 8 digits of the sha256 of the open document's `document.html`, after "Saved at ..." or "Unsaved", so it is plain at a glance which document is being worked on. They are the start of the `document.html` line in the document folder's `checksums.txt`, and of what `sha256sum document.html` prints there. Hovering shows the whole checksum. `src/components/toolbar/index.vue`.
+- `Where It Comes From`: the storage server answers a save and a load with `documentSha256`, the sha256 of the bytes of `document.html` on disk - the file as it wrote it, after laying the HTML out, not the HTML the editor sent. A load hashes the file as it is now, so a `document.html` edited by hand since the last save shows its new checksum, while `checksums.txt` still holds the old one until the next save. `storage-server/documents.js`, `storage-server/server.js`.
+- `When It Changes`: opening a document from the server and saving to it show the file's checksum. An edit leaves it alone until the next save, which shows the new file's. With two servers, it is the first one's, the one Open Document... reads. A save that wrote the file but is reported as an error - the second server failed, or images were missing - still updates it, because the file did change.
+- `When There Is None`: a new document never saved, New Document, and a document opened from a file on this computer show no checksum, because there is no `document.html` behind them. A save to Local Storage writes no `document.html` and leaves the digits as they were. A storage server from before this change sends no checksum, and then none is shown: restart the storage server to get them.
+- `Test script`: `tests/e2e/document-checksum.cdp.mjs`, driven by the mouse and the keyboard against a storage server of the test's own (`STORAGE_URL`), whose data folder it reads to compare (`STORAGE_DATA_DIR`): the first save, an edit, Ctrl+S, New Document, a `document.html` edited by hand and opened again, a save to Local Storage, and a file opened from this computer.
+
+  ```bash
+  npm run test:e2e:document-checksum
+  ```
+
 ### A Click In The Contents Puts The Caret In The Heading, At Any Zoom
 
 - `Found While Building The Floating Contents`, fixed when the writer asked: a click on a row of the document's own contents block threw `TypeError: TextSelection.create is not a constructor` - the selection was built with `new TextSelection.create(...)`, and `create` is a static method. The page scrolled, but the caret stayed where it was and the contents block stayed selected from the click, so the next key the writer pressed replaced the whole contents block. Now the caret goes to the start of the heading and the editor has the focus. `src/extensions/toc/node-view.vue`.

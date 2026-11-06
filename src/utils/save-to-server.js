@@ -78,8 +78,13 @@ const mirrorLocally = (content) => {
 export const SECOND_SERVER_URL_KEY = 'practicaldocs:server-url-2'
 
 /**
- * One server's half of a save. `{ ok, message }`, never a throw: with two servers, one failing must not
- * hide what happened on the other.
+ * One server's half of a save. `{ ok, message, documentChecksum }`, never a throw: with two servers,
+ * one failing must not hide what happened on the other.
+ *
+ * `documentChecksum` is the sha256 of the `document.html` the server wrote, present whenever the
+ * server answered the save - also when it answered that images were missing, because the file was
+ * written all the same. A server from before the field answers without it, and that is `null`: a
+ * piece of the checksum of an older file must not stay on screen. Absent when nothing was written.
  */
 const saveToOneServer = async (serverUrl, content, page, title, filename) => {
   try {
@@ -124,10 +129,13 @@ const saveToOneServer = async (serverUrl, content, page, title, filename) => {
     }
 
     const result = await response.json()
+    const documentChecksum =
+      typeof result.documentSha256 === 'string' ? result.documentSha256 : null
     if (result.missingAssets?.length > 0) {
       return {
         ok: false,
         message: `Saved, but ${result.missingAssets.length} image(s) could not be stored. Re-insert them and save again.`,
+        documentChecksum,
       }
     }
     if (result.success === false) {
@@ -141,6 +149,7 @@ const saveToOneServer = async (serverUrl, content, page, title, filename) => {
       message:
         result.message ||
         `Document '${filename}' encrypted & saved to practicaldocs-server successfully!`,
+      documentChecksum,
     }
   } catch (error) {
     // The address is in the message on purpose. The commonest failure is a server URL that points at
@@ -184,15 +193,25 @@ export const saveDocumentToServer = async (content, page, document) => {
   const filename = storedFilename(title)
 
   const first = await saveToOneServer(serverUrl, content, page, title, filename)
+  // The checksum the toolbar shows is the first server's: the one Open Document... reads from. It goes
+  // with the answer whenever that server wrote the file, even if the save as a whole is an error.
+  const checksum =
+    first.documentChecksum === undefined ? {} : { documentChecksum: first.documentChecksum }
   // The same address twice is one server, and writing it twice proves nothing.
   if (!secondUrl || secondUrl === serverUrl.trim()) {
-    return first.ok ? first.message : { status: 'error', message: first.message }
+    return first.ok
+      ? { status: 'success', message: first.message, ...checksum }
+      : { status: 'error', message: first.message, ...checksum }
   }
   const second = await saveToOneServer(secondUrl, content, page, title, filename)
   if (first.ok && second.ok) {
     // Asked for by the writer: say which two servers, by name.
     const [firstName, secondName] = serverNames(serverUrl, secondUrl)
-    return `Document '${filename}' saved to ${firstName} and ${secondName}.`
+    return {
+      status: 'success',
+      message: `Document '${filename}' saved to ${firstName} and ${secondName}.`,
+      ...checksum,
+    }
   }
   // Either failure is an error, so the document stays unsaved and the next save tries both again:
   // a copy that is meant to be in two places is not saved while it is in one.
@@ -207,5 +226,5 @@ export const saveDocumentToServer = async (content, page, document) => {
   } else {
     parts.push(`Second server: ${second.message}`)
   }
-  return { status: 'error', message: parts.join(' ') }
+  return { status: 'error', message: parts.join(' '), ...checksum }
 }

@@ -211,7 +211,9 @@ const loadDocumentFromServer = async (doc) => {
     // the server this document just came from so the editor can fetch them.
     snapshot = resolveAssets(snapshot, baseUrl, payload.filename || name)
 
-    await openDocumentFile(snapshot)
+    // The sha256 of the server's document.html, for the toolbar to show a piece of. A server from
+    // before the field sends none, and then nothing is shown.
+    await openDocumentFile(snapshot, { checksum: data.documentSha256 })
     closeLoadDialog()
   } catch (err) {
     console.error('Failed to load document from server:', err)

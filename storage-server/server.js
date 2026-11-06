@@ -121,7 +121,7 @@ const server = http.createServer(async (req, res) => {
         savedAt: new Date().toISOString(),
       }
 
-      const { assets, missing } = await writeDocument(
+      const { assets, missing, documentSha256 } = await writeDocument(
         DATA_DIR,
         filename,
         documentPayload,
@@ -135,6 +135,8 @@ const server = http.createServer(async (req, res) => {
         title,
         message: `Document '${filename}' saved to practicaldocs-server successfully!`,
         savedAt: documentPayload.savedAt,
+        // The sha256 of document.html as written, which the editor shows a piece of.
+        documentSha256,
         assets,
         // Named so the client can resend them rather than leaving a document pointing at nothing.
         missingAssets: missing,
@@ -184,7 +186,12 @@ const server = http.createServer(async (req, res) => {
       const safeName = sanitizeFilename(targetName)
       try {
         const found = await readDocumentFolder(DATA_DIR, safeName)
-        sendJson(res, 200, { success: true, document: found.document, assets: found.assets })
+        sendJson(res, 200, {
+          success: true,
+          document: found.document,
+          assets: found.assets,
+          documentSha256: found.documentSha256,
+        })
       } catch {
         sendJson(res, 404, { success: false, message: `Document '${safeName}' not found on server.` })
       }

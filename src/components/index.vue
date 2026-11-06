@@ -139,6 +139,10 @@ const defaultOptions = inject('defaultOptions', {})
 const options = ref(getOptions(props, defaultOptions))
 const editor = ref(null)
 const savedAt = ref(null)
+// The sha256 of the `document.html` this editor last read or wrote on the server, or null for a
+// document that has no such file: a new one never saved, or one opened from a file on this computer.
+// The toolbar shows a piece of it, asked for by the writer so it is plain which document is open.
+const documentChecksum = ref(null)
 const page = ref({})
 const blockMenu = ref(false)
 const imageViewer = ref({ visible: false, current: null })
@@ -159,6 +163,7 @@ provide('container', container)
 provide('options', options)
 provide('editor', editor)
 provide('savedAt', savedAt)
+provide('documentChecksum', documentChecksum)
 provide('page', page)
 provide('blockMenu', blockMenu)
 provide('imageViewer', imageViewer)
@@ -1216,6 +1221,12 @@ const saveContent = async (showMessage = true) => {
         saveBack['showMessage'] = showMessage
       }
     }
+    // Before the error check: a save can be an error and still have rewritten the file, when the
+    // second server failed or images were missing. A save that names no checksum - to Local Storage,
+    // or through a host's own onSave - leaves the one on screen as it was.
+    if ('documentChecksum' in saveBack) {
+      documentChecksum.value = saveBack.documentChecksum || null
+    }
     MessagePlugin.closeAll()
     if (saveBack.status === 'error') {
       if (saveBack.showMessage) {
@@ -1451,7 +1462,14 @@ const saveDocumentFile = async ({ skipBlobWarning = false } = {}) => {
   }
 }
 
-const openDocumentFile = async (source, { skipConfirmation = false } = {}) => {
+/**
+ * `checksum` is the sha256 of the server's `document.html` when the document came from a server, and
+ * nothing for a file opened from this computer, so the toolbar shows a piece of it only for the first.
+ */
+const openDocumentFile = async (
+  source,
+  { skipConfirmation = false, checksum = null } = {},
+) => {
   if (!editor.value) {
     return false
   }
@@ -1482,6 +1500,7 @@ const openDocumentFile = async (source, { skipConfirmation = false } = {}) => {
     }
 
     await applyDocumentSnapshot(snapshot)
+    documentChecksum.value = typeof checksum === 'string' && checksum ? checksum : null
     showDocumentFileMessage('success', t('documentFile.openSuccess'))
     return snapshot
   } catch (error) {

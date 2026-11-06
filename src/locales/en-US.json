@@ -1034,6 +1034,7 @@
     "text": "Save",
     "saved": "Saved",
     "unsaved": "Unsaved",
+    "checksumTitle": "sha256 of document.html: {checksum}",
     "network": "Network Status:",
     "online": "Online",
     "offline": "Offline",

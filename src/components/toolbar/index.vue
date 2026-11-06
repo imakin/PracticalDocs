@@ -67,6 +67,18 @@
               ></span>
               <span v-else class="unsaved" v-text="t('save.unsaved')"></span>
             </span>
+            <!--
+              Asked for by the writer: the front of the sha256 of the open document's document.html,
+              so it is plain at a glance which document is being worked on. The same digits begin its
+              line in the folder's checksums.txt. Nothing for a document with no such file.
+            -->
+            <span
+              v-if="documentChecksum"
+              class="pdoc-status-checksum"
+              data-testid="document-checksum"
+              :title="t('save.checksumTitle', { checksum: documentChecksum })"
+              v-text="documentChecksum.slice(0, CHECKSUM_DIGITS)"
+            ></span>
           </span>
         </t-button>
         <template #content>
@@ -216,6 +228,9 @@ const container = inject('container')
 const toolbarActive = inject('toolbarActive')
 const editor = inject('editor')
 const savedAt = inject('savedAt')
+const documentChecksum = inject('documentChecksum')
+// As many as a short git hash and one more: enough to tell a writer's documents apart at a glance.
+const CHECKSUM_DIGITS = 8
 const options = inject('options')
 const $toolbar = useState('toolbar', options)
 let statusPopup = $ref(false)
@@ -277,6 +292,7 @@ const confirmNewDocument = () => {
       }
       documentTitle.value = 'file-identifier'
       savedAt.value = null
+      documentChecksum.value = null
       confirmDialog.destroy()
       useMessage('success', 'New blank document created successfully.')
     },
@@ -469,6 +485,11 @@ const setContentFromCache = () => {
     .unsaved {
       color: var(--pdoc-error-color);
     }
+  }
+  &-checksum {
+    margin-left: 6px;
+    color: var(--pdoc-text-color-light);
+    font-family: var(--pdoc-font-family-code, monospace);
   }
 }
 .pdoc-document-status-container {
