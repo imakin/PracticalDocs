@@ -79,6 +79,7 @@
     "test:e2e:server-url-history": "node tests/e2e/server-url-history.cdp.mjs",
     "test:e2e:second-server-save": "node tests/e2e/second-server-save.cdp.mjs",
     "test:e2e:floating-contents": "node tests/e2e/floating-contents.cdp.mjs",
+    "test:e2e:toc-click": "node tests/e2e/toc-click.cdp.mjs",
     "test:unit:document-references": "node --test tests/unit/document-references.test.mjs",
     "test:unit:document-file": "node --test tests/unit/document-file.test.mjs",
     "test:unit:profile-stylesheet": "node --test tests/unit/profile-stylesheet.test.mjs",

@@ -293,6 +293,18 @@ onUnmounted(() => {
   detach = null
 })
 
+/**
+ * Scroll the heading to the top of the page area and put the cursor at its start.
+ *
+ * The target is the heading's distance from the top of the page canvas, the same place it always
+ * scrolled to, but measured on screen. `offsetTop` is read before the zoom's `transform: scale`, so
+ * at 70% the page went past the heading and at 130% it stopped short; the rendered distance already
+ * carries the zoom, and at 100% it is the same number `offsetTop` plus the page header gave.
+ *
+ * The cursor was built with `new TextSelection.create(...)`, which throws - `create` is a static
+ * method, not a constructor. The page scrolled, the cursor stayed where it was, and the contents block
+ * stayed selected from the click, so the next key the writer pressed replaced the whole contents.
+ */
 const goToHeading = (id) => {
   if (!editor.value) {
     return
@@ -302,13 +314,21 @@ const goToHeading = (id) => {
   const pageContainer = document.querySelector(
     `${container} .pdoc-zoomable-container`,
   )
-  const pageHeader = pageContainer?.querySelector('.pdoc-page-node-header')
-  pageContainer?.scrollTo({
-    top: nodeElement.offsetTop + (pageHeader?.offsetHeight || 0),
-  })
+  const pageContent = pageContainer?.querySelector('.pdoc-page-content')
+  if (pageContainer && pageContent) {
+    pageContainer.scrollTo({
+      top: Math.max(
+        0,
+        Math.round(
+          nodeElement.getBoundingClientRect().top -
+            pageContent.getBoundingClientRect().top,
+        ),
+      ),
+    })
+  }
   const pos = editor.value.view.posAtDOM(nodeElement, 0)
   const { tr } = editor.value.view.state
-  tr.setSelection(new TextSelection.create(tr.doc, pos))
+  tr.setSelection(TextSelection.near(tr.doc.resolve(pos)))
   editor.value.view.dispatch(tr)
   editor.value.view.focus()
 }

@@ -1,3 +1,13 @@
+### A Click In The Contents Puts The Caret In The Heading, At Any Zoom
+
+- `Found While Building The Floating Contents`, fixed when the writer asked: a click on a row of the document's own contents block threw `TypeError: TextSelection.create is not a constructor` - the selection was built with `new TextSelection.create(...)`, and `create` is a static method. The page scrolled, but the caret stayed where it was and the contents block stayed selected from the click, so the next key the writer pressed replaced the whole contents block. Now the caret goes to the start of the heading and the editor has the focus. `src/extensions/toc/node-view.vue`.
+- `The Zoom`: the scroll target was the heading's `offsetTop`, which is measured before the zoom's `transform: scale`, so at 70% the page went past the heading and at 130% it stopped short. It is now the heading's distance from the top of the page canvas as drawn on screen, which carries the zoom. At 100% that is the same number as before, so the heading lands where it always did. Measured: the first line 23px below the top of the page area at 100%, 22px at 70%, 24px at 130%. The smooth scroll is unchanged.
+- `Test script`: `tests/e2e/toc-click.cdp.mjs` types its own twelve-heading document, makes the headings with the heading cards, inserts the contents with the Insert tab's button and clicks its rows at 100%, 70% and 130%. It checks where the heading lands, where the caret is, which element has the focus, where the next letter typed goes, and that the page throws nothing. Before the fix it failed on the first click with the TypeError. Screenshot `tests/screenshots/toc-click.png`.
+
+  ```bash
+  npm run test:e2e:toc-click
+  ```
+
 ### A Small Contents Floats Beside The Page, One Click From Any Heading
 
 - `Asked For By The User`: a small contents in the bottom right corner, above the back-to-top button, so a long document can be crossed without going back to its table of contents. It lists every section heading - the number the numbering drew on it, its text and the page it is on - indented by level, and scrolls inside itself when the list is long. `src/components/container/floating-contents.vue`.
