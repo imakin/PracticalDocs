@@ -800,6 +800,10 @@
     "show": "Document Map",
     "hide": "Hide Document Map",
     "empty": "No Document Map Available",
+    "floatingTitle": "Contents",
+    "floatingShow": "Show Contents",
+    "floatingHide": "Hide Contents",
+    "floatingEmpty": "No headings yet",
     "profile": {
       "label": "Style",
       "default": "Default"

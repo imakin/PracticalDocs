@@ -1214,7 +1214,7 @@ const buildDecorations = (doc, breaks, scale = 1) =>
  * the break spacer's anchoring. Its box would then report the sheet before the one the reader sees it
  * on. The engine itself measures text rects for the same reason, so this agrees with it.
  */
-const firstTextTop = (element) => {
+export const firstTextTop = (element) => {
   // Text nodes only. A break's spacer can be anchored inside the block that follows it rather than
   // before it, and it is a full-width block, so a range over the element's contents returns the
   // spacer's own rect first - which is the box, in the previous sheet's bottom margin, not the line.

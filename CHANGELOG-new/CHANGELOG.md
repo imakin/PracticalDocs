@@ -1,3 +1,16 @@
+### A Small Contents Floats Beside The Page, One Click From Any Heading
+
+- `Asked For By The User`: a small contents in the bottom right corner, above the back-to-top button, so a long document can be crossed without going back to its table of contents. It lists every section heading - the number the numbering drew on it, its text and the page it is on - indented by level, and scrolls inside itself when the list is long. `src/components/container/floating-contents.vue`.
+- `A Click Takes You There`: the heading's first line jumps to 40px below the top of the page area and the caret goes to its start, so typing goes where the writer is looking. Measured from the rendered line, so it lands the same at any zoom (checked at 100% and 70%). A jump rather than a smooth scroll: across a thesis the animation is only a delay.
+- `Hide And Show`: a toggle with the contents icon, the same size as the back-to-top button, hides and shows it. Shown by default; the choice is kept per browser in localStorage `practicaldocs:floating-contents-visible`.
+- `It Stays Out Of The Page`: it floats over the editor's background, never inside a sheet, and nothing of it is printed. At 1600px wide it ends 100px clear of an A4 sheet. In a short window it shrinks to fit between the top of the page area and its toggle. The empty part of its box lets clicks through to the page.
+- `It Follows The Document`: it is rebuilt when a heading changes (on the editor's own `update` event, because `@tiptap/vue-3` tells Vue about the heading store only two animation frames later), when the engine announces new pages, and when the profiles change. Labels and pages are read the way the table of contents block reads them, so the two agree.
+- `Test script`: `tests/e2e/floating-contents.cdp.mjs` builds its own twelve-heading document by typing and clicking the heading cards, then checks the rows against the headings and the sheets they are drawn on, the click at two zooms, a short window, hiding, and the choice surviving a reload. Screenshots `tests/screenshots/floating-contents.png`, `floating-contents-short-window.png`.
+
+  ```bash
+  npm run test:e2e:floating-contents
+  ```
+
 ### A Second Server API URL: Every Save Writes To Both
 
 - `Asked For By The User`: a second Server API URL under the first in the save status popup, empty by default. When it is filled, every save - the Save button, Ctrl+S, and autosave, which go through the same save - writes the document to both servers. Open Document... still reads the first server only.

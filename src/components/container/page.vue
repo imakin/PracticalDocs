@@ -73,6 +73,7 @@
       </div>
     </div>
     <div class="pdoc-main-floating-actions">
+      <container-floating-contents />
       <t-back-top
         style="position: relative"
         :container="`${container} .pdoc-zoomable-container`"
@@ -476,13 +477,21 @@ watch(
 
 .pdoc-main-floating-actions {
   position: absolute;
+  // Top as well as bottom, so the floating contents above the buttons has a height to shrink into in
+  // a short window. The box lies over the page, so it lets the pointer through; its children take it.
+  top: 25px;
   bottom: 25px;
   right: 25px;
   z-index: 200;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
   gap: 10px;
-  > * {
+  pointer-events: none;
+  // The floating contents styles its own panel and toggle.
+  > *:not(.pdoc-floating-contents) {
+    pointer-events: auto;
     position: relative;
     inset-inline-end: unset !important;
     inset-block-end: unset !important;
