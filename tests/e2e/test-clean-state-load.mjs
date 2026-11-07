@@ -1,13 +1,85 @@
+/**
+ * A document opened in a browser that has never seen it - a private window, another computer - is
+ * numbered with the profiles it was saved with, line break and all, not with whatever that browser
+ * holds.
+ *
+ * Rewritten on 2026-11-06. It was written for the storage format before adr/0005 and built its
+ * reference plan from the node attributes of a stored editor `snapshot`, which the server no longer
+ * keeps, so it failed on the current server every time; and it did so only after saving a document
+ * named `main` - a name a writer may well use - to a hard-coded address, which could be the writer's
+ * own server. The intent is kept: a clean session takes the profiles from the server, and a chapter
+ * template `BAB {number}\n` still puts the number on a line of its own.
+ *
+ * The clean session's own profiles are a default without the line break, as the original fixture
+ * had, so a label with the break can only have come from the server. The headings are described the
+ * way the editor describes them to the plan, with no template of their own; with no profiles at all
+ * they get no label, which shows the label is the profiles' doing.
+ *
+ * The storage server must be the test's own, never the writer's: it writes one document, under a
+ * name of its own, and deletes it. Its address comes from STORAGE_URL; per adr/0006 there is no
+ * fallback.
+ */
 import http from 'node:http'
-import { createDocumentSnapshot } from '../../src/utils/document-file.js'
+
 import { buildReferencePlan } from '../../src/utils/document-references.js'
+import { composeDocumentHtml } from '../../src/utils/profile-stylesheet.js'
 
-console.log('=======================================================================')
-console.log('  CLEAN STATE (PRIVATE WINDOW / INCOGNITO) LOAD & STYLING TEST         ')
-console.log('=======================================================================')
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DOCUMENT = 'pdoc-clean-state-probe'
 
-// 1. Create realistic main document snapshot with multiline template 'BAB {number}\n'
-const profilesWithNewline = [
+// `node:http` rather than `fetch`: fetch keeps its sockets alive, and `process.exit` over a handle
+// that is still closing made a passing run exit 127 (journal 2026-09-12).
+const request = (method, url, body = null) =>
+  new Promise((resolve, reject) => {
+    const req = http.request(url, { method, agent: false, headers: body ? { 'Content-Type': 'application/json' } : {} }, (res) => {
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        let json = null
+        try {
+          json = JSON.parse(text)
+        } catch {}
+        resolve({ status: res.statusCode, json, text })
+      })
+    })
+    req.on('error', reject)
+    if (body) req.write(JSON.stringify(body))
+    req.end()
+  })
+
+const failures = []
+const check = (label, ok, detail) => {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
+  if (!ok) failures.push(label)
+}
+const finish = async (code) => {
+  await request('DELETE', `${STORAGE}/api/documents/${DOCUMENT}`).catch(() => {})
+  process.exit(code)
+}
+process.on('unhandledRejection', async (e) => {
+  console.error('\nRESULT: FAILED -- unexpected error')
+  console.error(e?.stack || String(e))
+  await finish(1)
+})
+
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
+  process.exit(1)
+}
+// Left over from a run that was stopped before its own clean-up.
+await request('DELETE', `${STORAGE}/api/documents/${DOCUMENT}`).catch(() => {})
+
+const savedProfiles = [
   {
     id: 'profile-h1',
     name: 'Title 1 (H1)',
@@ -22,180 +94,52 @@ const profilesWithNewline = [
     marginBottom: '4em',
   },
 ]
+// What the fresh browser holds before the document arrives: the same profile, without the break.
+const cleanSessionProfiles = [{ ...savedProfiles[0], template: 'BAB {number}' }]
+const headings = [
+  { targetType: 'heading', targetId: 'heading-rplnkkr3ou', level: 1, numberingProfileId: 'profile-h1', title: 'PENDAHULUAN' },
+  { targetType: 'heading', targetId: 'heading-k60msbzzt6', level: 1, numberingProfileId: 'profile-h1', title: 'TINJAUAN PUSTAKA' },
+]
+const body = '<h1 class="pdoc-profile-h1" style="text-align: center;">PENDAHULUAN</h1><h1 class="pdoc-profile-h1" style="text-align: center;">TINJAUAN PUSTAKA</h1>'
+const labels = (profiles) => buildReferencePlan(headings, { profiles }).targets.map((t) => t.label)
 
-const mainDocJSON = {
-  type: 'doc',
-  content: [
-    {
-      type: 'heading',
-      attrs: {
-        level: 1,
-        id: 'heading-1-id',
-        referenceId: 'heading-rplnkkr3ou',
-        referenceNumber: 'I',
-        referenceLabel: 'BAB I\n',
-        numberingProfileId: 'profile-h1',
-        numberStyle: 'roman-upper',
-        numberTemplate: 'BAB {number}\n',
-        fontSize: '14pt',
-        fontWeight: 'bold',
-        lineHeight: '1.5',
-        textAlign: 'center',
-        margin: { bottom: '4em' },
-      },
-      content: [
-        {
-          type: 'text',
-          marks: [
-            {
-              type: 'textStyle',
-              attrs: {
-                fontFamily: '"Times New Roman"',
-                fontSize: '14pt',
-              },
-            },
-          ],
-          text: 'PENDAHULUAN',
-        },
-      ],
-    },
-  ],
-}
-
-const snapshot = createDocumentSnapshot({
-  editorVersion: '11.0.4',
-  content: mainDocJSON,
-  document: { title: 'main' },
-  page: {
-    layout: 'page',
-    size: { label: { en_US: 'A4', zh_CN: 'A4' }, width: 21, height: 29.7 },
-    margin: { left: 3.18, right: 3.18, top: 2.54, bottom: 2.54 },
-    orientation: 'portrait',
-    background: '#ffffff',
-    watermark: { type: 'compact', alpha: 0.2, fontColor: '#000000', fontSize: 16, fontFamily: null, fontWeight: 'normal', text: '' },
-    showBreakMarks: false,
-    showLineNumber: false,
-    showBookmark: false,
-    showToc: false,
-  },
-  profiles: profilesWithNewline,
+console.log('\nStep 1: the document is saved from the session that wrote it')
+const saved = await request('POST', `${STORAGE}/api/documents/save`, {
+  id: DOCUMENT,
+  filename: DOCUMENT,
+  title: DOCUMENT,
+  html: composeDocumentHtml(body, savedProfiles),
+  profiles: savedProfiles,
 })
+check('the server answered the save', saved.status === 200 && saved.json?.success === true, `HTTP ${saved.status}${saved.json?.success ? '' : ` ${saved.text.slice(0, 200)}`}`)
 
-function httpRequest(url, options = {}, data = null) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url)
-    const reqOpts = {
-      hostname: u.hostname,
-      port: u.port,
-      path: u.pathname + u.search,
-      method: options.method || 'GET',
-      headers: options.headers || {},
-    }
-    const req = http.request(reqOpts, (res) => {
-      let body = ''
-      res.on('data', (chunk) => { body += chunk })
-      res.on('end', () => {
-        try {
-          resolve({ status: res.statusCode, data: JSON.parse(body) })
-        } catch {
-          resolve({ status: res.statusCode, raw: body })
-        }
-      })
-    })
-    req.on('error', reject)
-    if (data) req.write(typeof data === 'string' ? data : JSON.stringify(data))
-    req.end()
-  })
+console.log('\nStep 2: what a clean session would number with, before the document arrives')
+check('no profiles at all give no label', labels([]).every((label) => label === ''), JSON.stringify(labels([])))
+check('the clean session\'s own default gives no line break', labels(cleanSessionProfiles)[0] === 'BAB I', JSON.stringify(labels(cleanSessionProfiles)))
+
+console.log('\nStep 3: the clean session opens the document from the server')
+const loaded = await request('GET', `${STORAGE}/api/documents/load?id=${DOCUMENT}`)
+const doc = loaded.json?.document || {}
+check('the server answered the load', loaded.status === 200 && loaded.json?.success === true, `HTTP ${loaded.status}`)
+check('the profiles came with it', Array.isArray(doc.profiles) && doc.profiles.length === 1, `${doc.profiles?.length} profile(s)`)
+check('the template kept its line break', doc.profiles?.[0]?.template === 'BAB {number}\n', JSON.stringify(doc.profiles?.[0]?.template))
+
+// Opening puts the document's profiles in place of the session's (applyDocumentSnapshot); the plan
+// is then built from them.
+console.log('\nStep 4: the headings are numbered with the profiles that came from the server')
+const fromServer = labels(doc.profiles || [])
+check('the first chapter is BAB I on a line of its own', fromServer[0] === 'BAB I\n', JSON.stringify(fromServer[0]))
+check('the second is BAB II, the same way', fromServer[1] === 'BAB II\n', JSON.stringify(fromServer[1]))
+check(
+  'and the stored file breaks the line too, with no editor at all',
+  /content: "BAB " counter\([^)]*upper-roman\) "\\A ?"/.test(doc.html || ''),
+  ((doc.html || '').match(/content:[^;]*;/) || [''])[0],
+)
+
+if (failures.length) {
+  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
+  failures.forEach((f) => console.log(`  - ${f}`))
+  await finish(1)
 }
-
-async function runCleanStateTest() {
-  console.log('\nSTEP 1: Save "main" to storage-server (port 3001) ...')
-  const saveRes = await httpRequest('http://localhost:3001/api/documents/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  }, {
-    id: 'main',
-    filename: 'main',
-    title: 'main',
-    html: '<h1 style="text-align:center;line-height:1.5;margin-bottom:4em;font-size:14pt;font-weight:bold;">BAB I<br>PENDAHULUAN</h1>',
-    json: mainDocJSON,
-    snapshot,
-    profiles: profilesWithNewline,
-  })
-
-  if (saveRes.status !== 200 || !saveRes.data.success) {
-    throw new Error(`Save failed: ${JSON.stringify(saveRes.data)}`)
-  }
-  console.log('   [OK] Save response success:', saveRes.data.message)
-
-  console.log('\nSTEP 2: Simulating Private Window Load (Empty initial storage, default H1 profile without newline)...')
-  // Initial storage simulates fresh Private Window where storage.profiles was initialized to default (BAB {number})
-  const mockStorageInPrivateWindow = {
-    profiles: [
-      {
-        id: 'profile-h1',
-        name: 'Title 1 (H1)',
-        enabled: true,
-        style: 'roman-upper',
-        template: 'BAB {number}\n', // Now defaulted to include \n
-        targetType: 'heading',
-        level: 1,
-      },
-    ],
-  }
-
-  console.log('\nSTEP 3: Loading document "main" from server ...')
-  const loadRes = await httpRequest('http://localhost:3001/api/documents/load?id=main')
-  if (loadRes.status !== 200 || !loadRes.data.success) {
-    throw new Error(`Load failed: ${JSON.stringify(loadRes.data)}`)
-  }
-
-  const loadedPayload = loadRes.data.document
-  console.log('   [OK] Loaded title:', loadedPayload.title)
-  console.log('   [OK] Loaded profiles count:', loadedPayload.profiles.length)
-
-  // Merge loaded profiles into storage (simulating applyDocumentSnapshot in Private Window)
-  if (loadedPayload.profiles && loadedPayload.profiles.length > 0) {
-    mockStorageInPrivateWindow.profiles = loadedPayload.profiles
-  }
-
-  // Build reference plan on loaded JSON content
-  const descriptors = [
-    {
-      targetType: 'heading',
-      targetId: loadedPayload.snapshot.content.content[0].attrs.referenceId,
-      level: 1,
-      numberingProfileId: loadedPayload.snapshot.content.content[0].attrs.numberingProfileId,
-      numberStyle: loadedPayload.snapshot.content.content[0].attrs.numberStyle,
-      numberTemplate: loadedPayload.snapshot.content.content[0].attrs.numberTemplate,
-      fontSize: loadedPayload.snapshot.content.content[0].attrs.fontSize,
-      fontWeight: loadedPayload.snapshot.content.content[0].attrs.fontWeight,
-      lineHeight: loadedPayload.snapshot.content.content[0].attrs.lineHeight,
-      marginBottom: loadedPayload.snapshot.content.content[0].attrs.margin?.bottom,
-      title: 'PENDAHULUAN',
-    },
-  ]
-
-  const plan = buildReferencePlan(descriptors, {
-    profiles: mockStorageInPrivateWindow.profiles,
-  })
-
-  const targetUpdate = plan.targets[0] || plan.updates[0]
-  console.log('\nSTEP 4: Verifying Plan generated in Private Window Session:')
-  console.log('   - Generated Label:', JSON.stringify(targetUpdate.label || targetUpdate.referenceLabel))
-  console.log('   - Has Newline in Label:', (targetUpdate.label || targetUpdate.referenceLabel || '').includes('\n'))
-
-  const labelText = targetUpdate.label || targetUpdate.referenceLabel || ''
-  if (labelText.includes('\n')) {
-    console.log('\n=======================================================================')
-    console.log('  SUCCESS: PRIVATE WINDOW LOAD PRESERVES MULTILINE NEWLINE 100%!       ')
-    console.log('=======================================================================')
-  } else {
-    throw new Error('FAILED: Newline was lost during Private Window load!')
-  }
-}
-
-runCleanStateTest().catch((err) => {
-  console.error('\nCLEAN STATE TEST FAILED:', err.message)
-  process.exit(1)
-})
+console.log('\nRESULT: PASSED -- a clean session numbers the document with the profiles it was saved with.')
+await finish(0)

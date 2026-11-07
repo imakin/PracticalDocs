@@ -1,19 +1,97 @@
-import fs from 'node:fs'
+/**
+ * A document styled the way a writer styles one - a chapter heading numbered `BAB {number}` on a line
+ * of its own, a numbered sub-heading, centred text, a font on the text - keeps every bit of that
+ * styling through a save to the storage server and a load back.
+ *
+ * Rewritten on 2026-11-06. It was written for the storage format before adr/0005 and checked
+ * `main.enc`, `main.json` and the node attributes of a stored editor `snapshot`, none of which exist
+ * any more, so it failed on the current server every time; and it did so only after saving a document
+ * named `main` - a name a writer may well use - to a hard-coded address, which could be the writer's
+ * own server, and reading the repo's own `storage-server/data`, the writer's data folder.
+ *
+ * The styling now travels in two places, and both are checked: the profiles in `settings.json`, and
+ * the stylesheet the editor composes from them in front of the blocks of `document.html`, which is
+ * what makes the stored file render with its numbering and spacing with no editor at all. The blocks
+ * keep their own inline styling.
+ *
+ * The storage server must be the test's own, never the writer's: it writes one document, under a
+ * name of its own, and deletes it. Its address comes from STORAGE_URL and its data folder from
+ * STORAGE_DATA_DIR; per adr/0006 there is no fallback.
+ */
+import { readFile } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { buildReferencePlan } from '../../src/utils/document-references.js'
-import { createDocumentSnapshot, parseDocumentFile } from '../../src/utils/document-file.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = path.resolve(__dirname, '../../storage-server/data')
+import {
+  buildProfileStylesheet,
+  composeDocumentHtml,
+  DOCUMENT_SCOPE,
+  extractDocumentHtml,
+} from '../../src/utils/profile-stylesheet.js'
 
-console.log('===================================================================')
-console.log('  E2E END-USER COMPREHENSIVE WORKFLOW TEST: SAVE & LOAD ALL STYLES  ')
-console.log('===================================================================')
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DATA_DIR = path.resolve(required('STORAGE_DATA_DIR'))
+const DOCUMENT = 'pdoc-full-workflow-probe'
 
-// 1. Create a rich document representing real end-user document state (like main.json)
-const userProfiles = [
+// Whitespace between tags is the server's layout, not content.
+const compact = (html) => String(html).replace(/>\s+/g, '>').replace(/\s+</g, '<').trim()
+const styleBlock = (html) => (String(html).match(/<style\b[^>]*>([\s\S]*?)<\/style>/i) || [])[1]?.trim() || ''
+
+// `node:http` rather than `fetch`: fetch keeps its sockets alive, and `process.exit` over a handle
+// that is still closing made a passing run exit 127 (journal 2026-09-12).
+const request = (method, url, body = null) =>
+  new Promise((resolve, reject) => {
+    const req = http.request(url, { method, agent: false, headers: body ? { 'Content-Type': 'application/json' } : {} }, (res) => {
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        let json = null
+        try {
+          json = JSON.parse(text)
+        } catch {}
+        resolve({ status: res.statusCode, json, text })
+      })
+    })
+    req.on('error', reject)
+    if (body) req.write(JSON.stringify(body))
+    req.end()
+  })
+
+const failures = []
+const check = (label, ok, detail) => {
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
+  if (!ok) failures.push(label)
+}
+const finish = async (code) => {
+  await request('DELETE', `${STORAGE}/api/documents/${DOCUMENT}`).catch(() => {})
+  process.exit(code)
+}
+process.on('unhandledRejection', async (e) => {
+  console.error('\nRESULT: FAILED -- unexpected error')
+  console.error(e?.stack || String(e))
+  await finish(1)
+})
+
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
+  process.exit(1)
+}
+// Left over from a run that was stopped before its own clean-up.
+await request('DELETE', `${STORAGE}/api/documents/${DOCUMENT}`).catch(() => {})
+
+// The writer's document: the profiles of the original fixture, and the blocks as the editor writes
+// them - each heading carrying its profile's class, the centring and the font as inline styling.
+const profiles = [
   {
     id: 'profile-h1',
     name: 'Title 1 (H1)',
@@ -41,217 +119,73 @@ const userProfiles = [
     marginBottom: '0px',
   },
 ]
-
-const userDocJSON = {
-  type: 'doc',
-  content: [
-    {
-      type: 'heading',
-      attrs: {
-        level: 1,
-        id: 'heading-1-id',
-        referenceId: 'heading-rplnkkr3ou',
-        referenceNumber: 'I',
-        referenceLabel: 'BAB I\n',
-        numberingProfileId: 'profile-h1',
-        numberStyle: 'roman-upper',
-        numberTemplate: 'BAB {number}\n',
-        fontSize: '14pt',
-        fontWeight: 'bold',
-        lineHeight: '1.5',
-        textAlign: 'center',
-        margin: { bottom: '4em' },
-      },
-      content: [
-        {
-          type: 'text',
-          marks: [
-            {
-              type: 'textStyle',
-              attrs: {
-                fontFamily: '"Times New Roman"',
-                fontSize: '14pt',
-              },
-            },
-          ],
-          text: 'PENDAHULUAN',
-        },
-      ],
-    },
-    {
-      type: 'heading',
-      attrs: {
-        level: 2,
-        id: 'heading-2-id',
-        referenceId: 'heading-k60msbzzt6',
-        referenceNumber: '1.1',
-        referenceLabel: '1.1',
-        numberingProfileId: 'profile-h2',
-        numberStyle: 'numeric',
-        numberTemplate: '{number}',
-        fontSize: '12pt',
-        fontWeight: 'bold',
-        lineHeight: '1.5',
-        margin: { bottom: '0px' },
-      },
-      content: [
-        {
-          type: 'text',
-          marks: [
-            {
-              type: 'textStyle',
-              attrs: {
-                fontFamily: '"Times New Roman"',
-                fontSize: '12pt',
-              },
-            },
-          ],
-          text: 'Arsitektur Sistem Dan Perkakas Otomasi Penelitian',
-        },
-      ],
-    },
-  ],
+const pageSettings = {
+  layout: 'page',
+  size: { label: 'A4', width: 21, height: 29.7 },
+  margin: { left: 3.18, right: 3.18, top: 2.54, bottom: 2.54 },
+  orientation: 'portrait',
 }
+const body = [
+  '<h1 class="pdoc-profile-h1" style="text-align: center;"><span style="font-family: &quot;Times New Roman&quot;; font-size: 14pt;">PENDAHULUAN</span></h1>',
+  '<h2 class="pdoc-profile-h2"><span style="font-family: &quot;Times New Roman&quot;; font-size: 12pt;">Arsitektur Sistem Dan Perkakas Otomasi Penelitian</span></h2>',
+  '<p style="line-height: 1.5; text-indent: 2em;">Paragraf pertama dengan indentasi baris pertama.</p>',
+].join('')
+const html = composeDocumentHtml(body, profiles)
+const stylesheet = buildProfileStylesheet(profiles, { scope: DOCUMENT_SCOPE }).trim()
 
-const snapshot = createDocumentSnapshot({
-  editorVersion: '11.0.4',
-  content: userDocJSON,
-  document: { title: 'main' },
-  page: {
-    layout: 'page',
-    size: { label: { en_US: 'A4', zh_CN: 'A4' }, width: 21, height: 29.7 },
-    margin: { left: 3.18, right: 3.18, top: 2.54, bottom: 2.54 },
-    orientation: 'portrait',
-    background: '#ffffff',
-    watermark: { type: 'compact', alpha: 0.2, fontColor: '#000000', fontSize: 16, fontFamily: null, fontWeight: 'normal', text: '' },
-    showBreakMarks: false,
-    showLineNumber: false,
-    showBookmark: false,
-    showToc: false,
-  },
-  profiles: userProfiles,
+console.log('\n1. The document is saved to the storage server')
+const saved = await request('POST', `${STORAGE}/api/documents/save`, {
+  id: DOCUMENT,
+  filename: DOCUMENT,
+  title: DOCUMENT,
+  html,
+  profiles,
+  pageSettings,
 })
+check('the server answered the save', saved.status === 200 && saved.json?.success === true, `HTTP ${saved.status}${saved.json?.success ? '' : ` ${saved.text.slice(0, 200)}`}`)
 
-function httpRequest(url, options = {}, data = null) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(url)
-    const reqOpts = {
-      hostname: u.hostname,
-      port: u.port,
-      path: u.pathname + u.search,
-      method: options.method || 'GET',
-      headers: options.headers || {},
-    }
-    const req = http.request(reqOpts, (res) => {
-      let body = ''
-      res.on('data', (chunk) => { body += chunk })
-      res.on('end', () => {
-        try {
-          resolve({ status: res.statusCode, data: JSON.parse(body) })
-        } catch {
-          resolve({ status: res.statusCode, raw: body })
-        }
-      })
-    })
-    req.on('error', reject)
-    if (data) req.write(typeof data === 'string' ? data : JSON.stringify(data))
-    req.end()
-  })
+console.log('\n2. What is on disk')
+const folder = path.join(DATA_DIR, DOCUMENT)
+const onDisk = await readFile(path.join(folder, 'document.html'), 'utf8').catch(() => '')
+const settings = JSON.parse(await readFile(path.join(folder, 'settings.json'), 'utf8').catch(() => '{}'))
+check('document.html starts with the profiles\' stylesheet, unchanged', styleBlock(onDisk) === stylesheet, `${styleBlock(onDisk).length} characters against ${stylesheet.length}`)
+check(
+  'which puts BAB and the roman number on a line of their own',
+  /content: "BAB " counter\([^)]*upper-roman\) "\\A ?"/.test(styleBlock(onDisk)),
+  (styleBlock(onDisk).match(/content:[^;]*;/) || [''])[0],
+)
+// 1.1: the chapter's count, a dot, the sub-heading's - the label the original fixture carried.
+check(
+  'and numbers the sub-heading 1.1, under its chapter',
+  /pdoc-profile-h2::before \{\s*content: counter\(pdoc-count-profile-h1\) "\." counter\(pdoc-count-profile-h2\);/.test(styleBlock(onDisk)),
+  (styleBlock(onDisk).match(/pdoc-profile-h2::before \{\s*(content:[^;]*;)/) || [])[1],
+)
+check('the blocks on disk are the blocks that were sent', compact(extractDocumentHtml(onDisk)) === compact(body), compact(extractDocumentHtml(onDisk)).slice(0, 80))
+check('settings.json holds both profiles exactly', JSON.stringify(settings.profiles) === JSON.stringify(profiles), `${settings.profiles?.length} profile(s)`)
+
+console.log('\n3. The document is loaded back, as Open Document... does')
+const loaded = await request('GET', `${STORAGE}/api/documents/load?id=${DOCUMENT}`)
+const doc = loaded.json?.document || {}
+check('the server answered the load', loaded.status === 200 && loaded.json?.success === true, `HTTP ${loaded.status}`)
+check('the title came back', doc.title === DOCUMENT, JSON.stringify(doc.title))
+
+console.log('\n4. Every bit of the styling came back')
+const [h1, h2] = doc.profiles || []
+check('the chapter template kept its line break', h1?.template === 'BAB {number}\n', JSON.stringify(h1?.template))
+check('the chapter heading is still 14pt, bold, 1.5 lines, 4em below', h1?.fontSize === '14pt' && h1?.fontWeight === 'bold' && h1?.lineHeight === '1.5' && h1?.marginBottom === '4em', JSON.stringify(h1 && [h1.fontSize, h1.fontWeight, h1.lineHeight, h1.marginBottom]))
+check('the sub-heading is still 12pt, bold, 1.5 lines, nothing below', h2?.fontSize === '12pt' && h2?.fontWeight === 'bold' && h2?.lineHeight === '1.5' && h2?.marginBottom === '0px', JSON.stringify(h2 && [h2.fontSize, h2.fontWeight, h2.lineHeight, h2.marginBottom]))
+check('both profiles are exactly as saved', JSON.stringify(doc.profiles) === JSON.stringify(profiles))
+const blocks = extractDocumentHtml(doc.html)
+check('the chapter heading is still centred', /<h1 class="pdoc-profile-h1" style="text-align: center;">/.test(blocks))
+check('the text still has its font', (blocks.match(/font-family: &quot;Times New Roman&quot;/g) || []).length === 2)
+check('the paragraph keeps its line height and first-line indent', blocks.includes('style="line-height: 1.5; text-indent: 2em;"'))
+check('the stylesheet came back with the document', styleBlock(doc.html) === stylesheet)
+check('the page settings came back', JSON.stringify(doc.pageSettings) === JSON.stringify(pageSettings), JSON.stringify(doc.pageSettings?.margin))
+
+if (failures.length) {
+  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
+  failures.forEach((f) => console.log(`  - ${f}`))
+  await finish(1)
 }
-
-async function runE2ETest() {
-  console.log('\n1. SAVING DOCUMENT "main" TO STORAGE SERVER VIA HTTP API...')
-  const postBody = {
-    id: 'main',
-    filename: 'main',
-    title: 'main',
-    html: '<h1 style="text-align:center;line-height:1.5;margin-bottom:4em;font-size:14pt;font-weight:bold;">BAB I<br>PENDAHULUAN</h1>',
-    json: userDocJSON,
-    snapshot,
-    profiles: userProfiles,
-  }
-
-  const saveRes = await httpRequest('http://localhost:3001/api/documents/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  }, postBody)
-
-  if (saveRes.status !== 200 || !saveRes.data.success) {
-    throw new Error(`HTTP Save failed: ${JSON.stringify(saveRes.data)}`)
-  }
-  console.log('   [OK] Server Save Response:', saveRes.data.message)
-
-  console.log('\n2. VERIFYING DISK FILES IN storage-server/data/ ...')
-  const encPath = path.join(DATA_DIR, 'main.enc')
-  const jsonPath = path.join(DATA_DIR, 'main.json')
-
-  if (!fs.existsSync(encPath)) throw new Error('main.enc does not exist on disk!')
-  if (!fs.existsSync(jsonPath)) throw new Error('main.json does not exist on disk!')
-
-  console.log('   [OK] main.enc exists (size:', fs.statSync(encPath).size, 'bytes)')
-  console.log('   [OK] main.json exists (size:', fs.statSync(jsonPath).size, 'bytes)')
-
-  const rawJsonOnDisk = JSON.parse(fs.readFileSync(jsonPath, 'utf8'))
-  console.log('   [OK] main.json Title:', rawJsonOnDisk.title)
-  console.log('   [OK] main.json Profiles count:', rawJsonOnDisk.profiles.length)
-
-  console.log('\n3. LOADING DOCUMENT "main" FROM SERVER (SIMULATING END-USER BUKA/LOAD)...')
-  const loadRes = await httpRequest('http://localhost:3001/api/documents/load?id=main')
-  if (loadRes.status !== 200 || !loadRes.data.success) {
-    throw new Error(`HTTP Load failed: ${JSON.stringify(loadRes.data)}`)
-  }
-
-  const loadedDoc = loadRes.data.document
-  const loadedSnapshot = loadedDoc.snapshot
-  console.log('   [OK] Loaded Document ID:', loadedDoc.id)
-  console.log('   [OK] Loaded Document Title:', loadedDoc.title)
-
-  console.log('\n4. COMPREHENSIVE STYLING & PROFILE VERIFICATION:')
-  const h1Attrs = loadedSnapshot.content.content[0].attrs
-  const h2Attrs = loadedSnapshot.content.content[1].attrs
-  const h1TextStyle = loadedSnapshot.content.content[0].content[0].marks[0].attrs
-
-  console.log('   - Heading 1 Number Template:', h1Attrs.numberTemplate, '(Has newline:', h1Attrs.numberTemplate.includes('\n'), ')')
-  console.log('   - Heading 1 Reference Label:', h1Attrs.referenceLabel, '(Has newline:', h1Attrs.referenceLabel.includes('\n'), ')')
-  console.log('   - Heading 1 Font Size:', h1Attrs.fontSize)
-  console.log('   - Heading 1 Font Weight:', h1Attrs.fontWeight)
-  console.log('   - Heading 1 Line Height:', h1Attrs.lineHeight)
-  console.log('   - Heading 1 Text Align:', h1Attrs.textAlign)
-  console.log('   - Heading 1 Margin Bottom:', h1Attrs.margin.bottom)
-  console.log('   - Heading 1 Font Family:', h1TextStyle.fontFamily)
-
-  console.log('   - Heading 2 Font Size:', h2Attrs.fontSize)
-  console.log('   - Heading 2 Font Weight:', h2Attrs.fontWeight)
-  console.log('   - Heading 2 Line Height:', h2Attrs.lineHeight)
-  console.log('   - Heading 2 Margin Bottom:', h2Attrs.margin.bottom)
-
-  // Assertions for end-user perfection
-  const checks = [
-    h1Attrs.numberTemplate === 'BAB {number}\n',
-    h1Attrs.referenceLabel === 'BAB I\n',
-    h1Attrs.fontSize === '14pt',
-    h1Attrs.fontWeight === 'bold',
-    h1Attrs.lineHeight === '1.5',
-    h1Attrs.textAlign === 'center',
-    h1Attrs.margin.bottom === '4em',
-    h1TextStyle.fontFamily === '"Times New Roman"',
-    h2Attrs.fontSize === '12pt',
-    h2Attrs.fontWeight === 'bold',
-    h2Attrs.lineHeight === '1.5',
-    h2Attrs.margin.bottom === '0px',
-  ]
-
-  if (checks.every(Boolean)) {
-    console.log('\n===================================================================')
-    console.log('  E2E END-USER TEST PASSED 100%: ALL STYLES, NEWLINES, & PROFILES ')
-    console.log('  ARE FULLY PRESERVED & RESTORED LOSSLESSLY UPON LOAD!             ')
-    console.log('===================================================================')
-  } else {
-    throw new Error('E2E FAILURE: One or more styling attributes were corrupted or missing on load!')
-  }
-}
-
-runE2ETest().catch((err) => {
-  console.error('\nE2E TEST FAILED:', err.message)
-  process.exit(1)
-})
+console.log('\nRESULT: PASSED -- a styled document keeps all of its styling through a save and a load.')
+await finish(0)

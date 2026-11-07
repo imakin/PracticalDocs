@@ -10,8 +10,15 @@
  * issued, and what content that POST carries. Every save request is intercepted and answered locally,
  * so the storage server is never written to.
  *
- * Requires Chrome started with --remote-debugging-port=9222 and the dev server on :9000.
- * It opens a new tab in the existing window, and closes only that tab. The browser is left running.
+ * The interception alone was the only guard, and it caught a save only while the browser's own Server
+ * API URL happened to end in `api/documents/save`; the second Server API URL was not looked at at all.
+ * Now the editor is also pointed at an address under `.invalid`, a name reserved never to resolve
+ * (RFC 2606), with the second Server API URL emptied, so a save the interception missed fails rather
+ * than reaching anyone's server. Everything in localStorage is put back at the end: the save mirrors
+ * the document into it, and that copy is the one that survives a crash.
+ *
+ * Endpoints come from EDITOR_URL and CDP_URL; per adr/0006 there is no fallback. It opens a new tab
+ * in the existing window, and closes only that tab. The browser is left running.
  */
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -22,8 +29,19 @@ import WebSocket from 'ws'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SHOTS = path.join(__dirname, '..', 'screenshots')
-const CDP = (process.env.CDP_URL || 'http://127.0.0.1:9222').replace(/\/$/, '')
-const EDITOR_URL = process.env.EDITOR_URL || 'http://localhost:9000/practicaldocs'
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const CDP = required('CDP_URL').replace(/\/$/, '')
+const EDITOR_URL = required('EDITOR_URL')
+// Never a server: `.invalid` is reserved never to resolve. It still ends in the path the
+// interception below answers, so the saves the test counts are answered there.
+const SAVE_URL = 'http://autosave-blank-guard.invalid/api/documents/save'
 const AUTOSAVE_MS = 1200
 const SAMPLE = 'Autosave guard sample paragraph with real text content.'
 
@@ -31,7 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const version = await fetch(`${CDP}/json/version`).catch(() => null)
 if (!version || !version.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}. Start Chrome with --remote-debugging-port=9222.`)
+  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
   process.exit(1)
 }
 const { webSocketDebuggerUrl } = await version.json()
@@ -66,27 +84,28 @@ const call = (method, params = {}, sessionId) =>
 const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
 const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
 
-// The editor persists document title, content and profiles into localStorage, which is shared with
-// any other tab on this origin. Snapshot those keys up front and put them back before leaving, so a
-// test run never disturbs the document the user has open.
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
-let persistedBefore = null
+// The editor writes the document, its page settings and the save's local mirror into localStorage,
+// which is shared with any other tab on this origin. All of it is read up front and put back before
+// leaving, so a test run never disturbs the document the user has open - a list of keys would miss
+// some.
+let storedBefore = null
 
+let finishing = false
 const finish = async (code) => {
-  if (persistedBefore) {
+  if (finishing) return
+  finishing = true
+  if (storedBefore) {
     // Unmounting the editor flushes the document back into localStorage, which would undo the
-    // restore below. Freeze the shared keys in this dying tab first, then put the originals back.
+    // restore below. Freeze every write in this dying tab first, then put the originals back
+    // through the prototype.
     await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const setItem = localStorage.setItem.bind(localStorage)
-      const removeItem = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (key, value) => { if (!frozen.includes(key)) setItem(key, value) }
-      localStorage.removeItem = (key) => { if (!frozen.includes(key)) removeItem(key) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === null) removeItem(key)
-        else setItem(key, value)
-      }
+      const si = Storage.prototype.setItem
+      localStorage.setItem = () => {}
+      localStorage.removeItem = () => {}
+      localStorage.clear = () => {}
+      Storage.prototype.clear.call(localStorage)
+      const saved = ${JSON.stringify(storedBefore)}
+      for (const [key, value] of Object.entries(saved)) si.call(localStorage, key, value)
       return true
     })()`).catch(() => {})
   }
@@ -151,11 +170,33 @@ listeners.push(async (msg) => {
   ).catch(() => {})
 })
 
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
+// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
+// so the old one is marked and not taken for the new one.
+const waitForEditor = async () => {
+  for (let i = 0; i < 150; i += 1) {
+    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
+    await sleep(200)
+  }
+  await sleep(2000)
 }
-await sleep(2000)
+await waitForEditor()
+
+storedBefore = await evaluate(`(() => {
+  const out = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); out[k] = localStorage.getItem(k) }
+  return out
+})()`)
+// Saves go to the address that is never a server, to it alone, and to a server rather than to
+// Local Storage, so autosave issues the POST the test counts.
+await evaluate(`(() => {
+  localStorage.removeItem('practicaldocs:server-url-2')
+  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(SAVE_URL)})
+  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+  window.__pdocOldPage = true
+  return true
+})()`)
+await call('Page.reload', {}, sessionId)
+await waitForEditor()
 
 // reach the editor, the options and the page state through the component's provides
 const wired = await evaluate(`(() => {
@@ -175,12 +216,6 @@ const wired = await evaluate(`(() => {
   return 'OK'
 })()`)
 assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
-
-persistedBefore = await evaluate(`(() => {
-  const out = {}
-  for (const k of ${JSON.stringify(PERSISTED_KEYS)}) out[k] = localStorage.getItem(k)
-  return out
-})()`)
 
 const buildSnapshot = (title, contentNodes) => `(() => {
   const page = JSON.parse(JSON.stringify(window.__p.page.value))

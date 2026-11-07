@@ -9,21 +9,58 @@
  * and a second tab loads it and fetches the bytes back. Asserting inside the tab that uploaded the
  * image would pass on a blob URL and prove nothing.
  *
- * Requires Chrome with --remote-debugging-port=9222, the dev server on :9000 and the storage server
- * on :3001.
+ * The storage server must be the test's own, never the writer's: the test writes two documents to it
+ * and deletes them at the end. The editor is pointed at it before the first tab opens - Server API
+ * URL set to STORAGE_URL, the second Server API URL emptied, Save Destination the server. It used to
+ * save wherever the browser's own setting said, while it read the result back from STORAGE_URL, and
+ * every address fell back to a built-in default, the CDP one included, so a run with nothing set
+ * opened its tabs in whatever Chrome answered there. Everything in localStorage is put back at the end.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL, and the storage server's data folder, read
+ * for the last step, from STORAGE_DATA_DIR. Per adr/0006 there is no fallback.
  */
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import WebSocket from 'ws'
 
-const CDP = (process.env.CDP_URL || 'http://127.0.0.1:9222').replace(/\/$/, '')
-const EDITOR_URL = process.env.EDITOR_URL || 'http://localhost:9000/practicaldocs'
-const STORAGE_URL = process.env.STORAGE_URL || 'http://localhost:3001'
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const CDP = required('CDP_URL').replace(/\/$/, '')
+const EDITOR_URL = required('EDITOR_URL')
+const STORAGE_URL = required('STORAGE_URL').replace(/\/$/, '')
+const DATA_DIR = required('STORAGE_DATA_DIR')
+const SAVE_URL = `${STORAGE_URL}/api/documents/save`
 const DOCUMENT = 'asset-roundtrip-probe'
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
+const RESCUE_DOC = `${DOCUMENT}-rescue`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// Every later write to a tab's localStorage dropped. A tab writes its document back as it closes, and
+// that must not land on the settings this test chose, or after the originals are put back.
+const FREEZE = `(() => {
+  localStorage.setItem = () => {}
+  localStorage.removeItem = () => {}
+  localStorage.clear = () => {}
+  return true })()`
+const SNAPSHOT = `(() => {
+  const o = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+  return o })()`
+// Through the prototype, because the tab doing it is frozen.
+const RESTORE = (saved) => `(() => {
+  const si = Storage.prototype.setItem
+  Storage.prototype.clear.call(localStorage)
+  for (const [k, v] of Object.entries(${JSON.stringify(saved)})) si.call(localStorage, k, v)
+  return true })()`
 
 // A real PNG the editor will render, plus bytes that are not ASCII so a lossy path would show up.
 const PNG = Buffer.from(
@@ -35,7 +72,7 @@ const PNG_SHA = crypto.createHash('sha256').update(PNG).digest('hex')
 
 const probe = await fetch(`${CDP}/json/version`).catch(() => null)
 if (!probe || !probe.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}. Start Chrome with --remote-debugging-port=9222.`)
+  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
   process.exit(1)
 }
 const { webSocketDebuggerUrl } = await probe.json()
@@ -59,14 +96,30 @@ const call = (method, params = {}, sessionId) =>
   })
 
 const openTabs = []
+const runners = new Map()
+// The tab that holds localStorage as it was found and puts it back; see `openKeeper`.
+let keeper = null
+let storedBefore = null
 const failures = []
 const check = (label, ok, detail) => {
   console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
   if (!ok) failures.push(label)
 }
+let finishing = false
 const finish = async (code) => {
-  for (const id of openTabs) await call('Target.closeTarget', { targetId: id }).catch(() => {})
-  await fetch(`${STORAGE_URL}/api/documents/${DOCUMENT}`, { method: 'DELETE' }).catch(() => {})
+  if (finishing) return
+  finishing = true
+  for (const id of openTabs) {
+    await runners.get(id)?.(FREEZE).catch(() => {})
+    await call('Target.closeTarget', { targetId: id }).catch(() => {})
+  }
+  if (keeper) {
+    if (storedBefore) await keeper.run(RESTORE(storedBefore)).catch(() => {})
+    await call('Target.closeTarget', { targetId: keeper.targetId }).catch(() => {})
+  }
+  for (const name of [DOCUMENT, RESCUE_DOC]) {
+    await fetch(`${STORAGE_URL}/api/documents/${name}`, { method: 'DELETE' }).catch(() => {})
+  }
   ws.close()
   process.exit(code)
 }
@@ -92,6 +145,7 @@ const newTab = async () => {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'evaluate failed')
     return r.result.value
   }
+  runners.set(targetId, run)
   for (let i = 0; i < 150; i += 1) {
     if (await run(`!!document.querySelector('.ProseMirror')`)) break
     await sleep(200)
@@ -105,11 +159,40 @@ const newTab = async () => {
     return !!window.__ed })()`)
   return { targetId, run }
 }
+const closeTab = async (tab) => {
+  await tab.run(FREEZE).catch(() => {})
+  await call('Target.closeTarget', { targetId: tab.targetId }).catch(() => {})
+  if (openTabs.includes(tab.targetId)) openTabs.splice(openTabs.indexOf(tab.targetId), 1)
+  runners.delete(tab.targetId)
+}
+
+// localStorage belongs to the editor's origin, so the tab that keeps it is an editor tab. It reads all
+// of it, points the editor at the test's own storage server, alone, and is frozen at once, so it writes
+// nothing else until the end, when it puts back what it read. The tabs the test works in open after
+// it, and so they save where the test reads.
+const openKeeper = async () => {
+  const tab = await newTab()
+  openTabs.splice(openTabs.indexOf(tab.targetId), 1)
+  runners.delete(tab.targetId)
+  keeper = tab
+  storedBefore = await tab.run(SNAPSHOT)
+  await tab.run(`(() => {
+    localStorage.removeItem('practicaldocs:server-url-2')
+    localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(SAVE_URL)})
+    localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+    return true })()`)
+  await tab.run(FREEZE)
+}
+
+await openKeeper()
+// Left over from a run that was stopped before its own clean-up.
+for (const name of [DOCUMENT, RESCUE_DOC]) {
+  await fetch(`${STORAGE_URL}/api/documents/${name}`, { method: 'DELETE' }).catch(() => {})
+}
 
 // ---------------------------------------------------------------------------
 console.log('\nStep 1: insert an image through the upload path and save it')
 const first = await newTab()
-const before = await first.run(`(() => { const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o })()`)
 
 const saved = await first.run(`(async () => {
   const p = window.__p, ed = window.__ed
@@ -131,17 +214,7 @@ const saved = await first.run(`(async () => {
 })()`)
 check('the upload path hands back a usable source', !!saved.uploadedUrl, saved.uploadedUrl?.slice(0, 24))
 
-await first.run(`(() => {
-  const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-  const setItem = localStorage.setItem.bind(localStorage)
-  const removeItem = localStorage.removeItem.bind(localStorage)
-  localStorage.setItem = (k, v) => { if (!frozen.includes(k)) setItem(k, v) }
-  localStorage.removeItem = (k) => { if (!frozen.includes(k)) removeItem(k) }
-  const saved = ${JSON.stringify(before)}
-  for (const [k, v] of Object.entries(saved)) { if (v === null) removeItem(k); else setItem(k, v) }
-  return true })()`)
-await call('Target.closeTarget', { targetId: first.targetId })
-openTabs.splice(openTabs.indexOf(first.targetId), 1)
+await closeTab(first)
 
 // ---------------------------------------------------------------------------
 console.log('\nStep 2: what actually reached the server')
@@ -159,7 +232,6 @@ check('the media source is stored as a relative path', storedJson.includes('./as
 // ---------------------------------------------------------------------------
 console.log('\nStep 3: a different browser session loads it and fetches the bytes back')
 const second = await newTab()
-const beforeSecond = await second.run(`(() => { const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o })()`)
 // The Open dialog has no button of its own any more; it is reached through the status control.
 const statusClicked = await second.run(`(() => {
     const status = document.querySelector('[data-testid="document-status"]')
@@ -227,24 +299,14 @@ check(
   `${reloaded.renderedWidth}x${reloaded.renderedHeight}`,
 )
 
-await second.run(`(() => {
-  const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-  const setItem = localStorage.setItem.bind(localStorage)
-  const removeItem = localStorage.removeItem.bind(localStorage)
-  localStorage.setItem = (k, v) => { if (!frozen.includes(k)) setItem(k, v) }
-  localStorage.removeItem = (k) => { if (!frozen.includes(k)) removeItem(k) }
-  const saved = ${JSON.stringify(beforeSecond)}
-  for (const [k, v] of Object.entries(saved)) { if (v === null) removeItem(k); else setItem(k, v) }
-  return true })()`)
+await closeTab(second)
 
 // ---------------------------------------------------------------------------
 // Documents written before media was stored carry blob URLs from an older session. While that tab is
 // still open the bytes are still readable, so a save should rescue them rather than write another
 // dead reference.
 console.log('\nStep 4: an image that predates the asset pipeline is rescued on save')
-const RESCUE_DOC = `${DOCUMENT}-rescue`
 const third = await newTab()
-const beforeThird = await third.run(`(() => { const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o })()`)
 const rescued = await third.run(`(async () => {
   const p = window.__p, ed = window.__ed
   const bytes = Uint8Array.from(atob(${JSON.stringify(PNG.toString('base64'))}), (c) => c.charCodeAt(0))
@@ -271,22 +333,13 @@ check(
 )
 check('no blob url survived the rescue', JSON.stringify(rescuedDoc.document).includes('blob:') === false)
 
-await third.run(`(() => {
-  const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-  const setItem = localStorage.setItem.bind(localStorage)
-  const removeItem = localStorage.removeItem.bind(localStorage)
-  localStorage.setItem = (k, v) => { if (!frozen.includes(k)) setItem(k, v) }
-  localStorage.removeItem = (k) => { if (!frozen.includes(k)) removeItem(k) }
-  const saved = ${JSON.stringify(beforeThird)}
-  for (const [k, v] of Object.entries(saved)) { if (v === null) removeItem(k); else setItem(k, v) }
-  return true })()`)
+await closeTab(third)
 await fetch(`${STORAGE_URL}/api/documents/${RESCUE_DOC}`, { method: 'DELETE' }).catch(() => {})
 
 // ---------------------------------------------------------------------------
 // The point of storing a document as a folder of plain files: it is readable without this editor.
 console.log('\nStep 5: the stored document opens on its own, straight from disk')
-const folder = process.env.DATA_DIR || new URL('../../storage-server/data', import.meta.url).pathname
-const documentFile = `file://${folder}/${DOCUMENT}/document.html`
+const documentFile = pathToFileURL(path.join(path.resolve(DATA_DIR), DOCUMENT, 'document.html')).href
 const direct = await call('Target.createTarget', { url: documentFile })
 openTabs.push(direct.targetId)
 const directSession = (await call('Target.attachToTarget', { targetId: direct.targetId, flatten: true })).sessionId

@@ -10,7 +10,13 @@
  * pressing Save, because Save writes under the document's own name and a test must not write over
  * one of the writer's documents; this one makes its own on the server and deletes it at the end.
  *
- * Needs the storage server. Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL.
+ * Needs a storage server of the test's own, never the writer's. The Open dialog and the editor's own
+ * saves - autosave among them - go to the browser's Server API URL, so before the editor is used it
+ * is pointed at STORAGE_URL, alone (the second Server API URL emptied), and everything in localStorage
+ * is put back at the end. It used to open from whatever server the browser held, and STORAGE_URL fell
+ * back to a built-in default.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL; per adr/0006 there is no fallback.
  */
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -31,6 +37,7 @@ const required = (name) => {
 }
 const CDP = required('CDP_URL').replace(/\/$/, '')
 const EDITOR_URL = required('EDITOR_URL')
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const version = await fetch(`${CDP}/json/version`).catch(() => null)
@@ -64,8 +71,9 @@ const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: t
 await call('Runtime.enable', {}, sessionId)
 await call('Page.enable', {}, sessionId)
 
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
-let persistedBefore = null
+// The whole of localStorage, put back as it was found: the editor writes several keys of its own
+// while it runs, and a list of them would miss some.
+let storedBefore = null
 const evaluate = async (expression) => {
   const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
   if (r.exceptionDetails) {
@@ -73,15 +81,20 @@ const evaluate = async (expression) => {
   }
   return r.result.value
 }
+let finishing = false
 const finish = async (code) => {
-  if (persistedBefore) {
+  if (finishing) return
+  finishing = true
+  if (storedBefore) {
+    // Frozen before it is put back: the page keeps running and would write again over the restore.
     await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) ri(k); else si(k, v) }
+      const si = Storage.prototype.setItem
+      localStorage.setItem = () => {}
+      localStorage.removeItem = () => {}
+      localStorage.clear = () => {}
+      Storage.prototype.clear.call(localStorage)
+      const saved = ${JSON.stringify(storedBefore)}
+      for (const [k, v] of Object.entries(saved)) si.call(localStorage, k, v)
       return true
     })()`).catch(() => {})
   }
@@ -93,11 +106,37 @@ let bailing = false
 process.on('uncaughtException', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
 process.on('unhandledRejection', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
 
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
+const storageAlive = await fetch(`${STORAGE}/api/documents`).catch(() => null)
+if (!storageAlive?.ok) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
+  await finish(1)
 }
-await sleep(2000)
+
+// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
+// so the old one is marked and not taken for the new one.
+const waitForEditor = async () => {
+  for (let i = 0; i < 150; i += 1) {
+    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
+    await sleep(200)
+  }
+  await sleep(2000)
+}
+await waitForEditor()
+storedBefore = await evaluate(`(() => {
+  const o = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+  return o
+})()`)
+// The Open dialog reads the test's own server, and any save the editor makes goes there, alone.
+await evaluate(`(() => {
+  localStorage.removeItem('practicaldocs:server-url-2')
+  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(`${STORAGE}/api/documents/save`)})
+  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+  window.__pdocOldPage = true
+  return true
+})()`)
+await call('Page.reload', {}, sessionId)
+await waitForEditor()
 const wired = await evaluate(`(() => {
   let el = document.querySelector('.ProseMirror')
   while (el && !el.__vueParentComponent) el = el.parentElement
@@ -111,25 +150,15 @@ const wired = await evaluate(`(() => {
   return window.__ed ? 'OK' : 'NO_EDITOR'
 })()`)
 assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
-persistedBefore = await evaluate(`(() => {
-  const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
-})()`)
 
 const failures = []
 const check = (label, condition, detail) => {
   console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
   if (!condition) failures.push(label)
 }
-const STORAGE = (process.env.STORAGE_URL || 'http://127.0.0.1:3001').replace(/\/$/, '')
 const DOCUMENT = 'pdoc-markdown-styles-test'
 const SIZE = '21pt'
 const EXPECTED_PX = 28 // 21pt
-
-const storageAlive = await fetch(`${STORAGE}/api/documents`).catch(() => null)
-if (!storageAlive?.ok) {
-  console.error(`FAIL: no storage server at ${STORAGE}.`)
-  await finish(1)
-}
 
 const pointer = (type, x, y, extra = {}) =>
   call('Input.dispatchMouseEvent', { type, x, y, ...extra }, sessionId)

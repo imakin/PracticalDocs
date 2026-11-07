@@ -1,46 +1,36 @@
+/**
+ * Captions, cross-references and citations: numbering, renumbering, undo and redo, and a round trip
+ * through a document file.
+ *
+ * Endpoints come from EDITOR_URL and CDP_URL; per adr/0006 there is no fallback. It used to fall back
+ * to a built-in debugging address and, when nothing answered there, start a Chrome of its own on it.
+ * It saves no document, but the editor's autosave would save the one it builds to whatever Server API
+ * URL the browser holds; that is pointed at an address under `.invalid`, which never resolves, and
+ * everything in localStorage is put back at the end.
+ */
 import assert from 'node:assert/strict'
 
 import WebSocket from 'ws'
 
-import { spawn } from 'node:child_process'
-
-const cdpUrl = (process.env.CDP_URL || 'http://127.0.0.1:9222').replace(
-  /\/$/,
-  '',
-)
-const editorUrl = process.env.EDITOR_URL || 'http://localhost:9000/practicaldocs'
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const cdpUrl = required('CDP_URL').replace(/\/$/, '')
+const editorUrl = required('EDITOR_URL')
+const NOWHERE = 'http://document-references.invalid/api/documents/save'
 const sleep = (duration) =>
   new Promise((resolve) => setTimeout(resolve, duration))
 
-const ensureCdpServer = async () => {
-  try {
-    const res = await fetch(`${cdpUrl}/json/version`)
-    if (res.ok) return null
-  } catch {}
-  const chromeBin = process.env.CHROME_BIN || 'google-chrome'
-  const proc = spawn(
-    chromeBin,
-    [
-      '--remote-debugging-port=9222',
-      '--headless=new',
-      '--no-first-run',
-      '--no-default-browser-check',
-    ],
-    { stdio: 'ignore' },
-  )
-  proc.on('error', () => {})
-  for (let i = 0; i < 50; i += 1) {
-    await sleep(100)
-    try {
-      const res = await fetch(`${cdpUrl}/json/version`)
-      if (res.ok) return proc
-    } catch {}
-  }
-  return proc
+const versionResponse = await fetch(`${cdpUrl}/json/version`).catch(() => null)
+if (!versionResponse?.ok) {
+  console.error(`FAIL: no CDP endpoint at ${cdpUrl}.`)
+  process.exit(1)
 }
-
-const spawnedProc = await ensureCdpServer()
-const versionResponse = await fetch(`${cdpUrl}/json/version`)
 const { webSocketDebuggerUrl } = await versionResponse.json()
 if (!webSocketDebuggerUrl) {
   throw new Error(
@@ -97,6 +87,8 @@ await opened
 let browserContextId
 let targetId
 let isNewTargetCreated = false
+// Puts localStorage back as it was found; set once it has been read.
+let restoreStorage = null
 
 try {
   ;({ targetId } = await call('Target.createTarget', { url: editorUrl }))
@@ -156,6 +148,35 @@ try {
   await waitFor(
     () => evaluate("!!document.querySelector('.ProseMirror')"),
     `The editor did not load at ${editorUrl}.`,
+  )
+
+  // The whole of localStorage, read before anything is changed and put back at the end, frozen
+  // first so the dying page cannot write over the restore. Then saves are pointed nowhere, alone.
+  const storedBefore = await evaluate(`(() => {
+    const o = {}
+    for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+    return o
+  })()`)
+  restoreStorage = () => evaluate(`(() => {
+    const si = Storage.prototype.setItem
+    localStorage.setItem = () => {}
+    localStorage.removeItem = () => {}
+    localStorage.clear = () => {}
+    Storage.prototype.clear.call(localStorage)
+    for (const [k, v] of Object.entries(${JSON.stringify(storedBefore)})) si.call(localStorage, k, v)
+    return true
+  })()`)
+  await evaluate(`(() => {
+    localStorage.removeItem('practicaldocs:server-url-2')
+    localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
+    localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+    window.__pdocOldPage = true
+    return true
+  })()`)
+  await call('Page.reload', {}, sessionId)
+  await waitFor(
+    () => evaluate("!window.__pdocOldPage && !!document.querySelector('.ProseMirror')").catch(() => false),
+    `The editor did not load again at ${editorUrl}.`,
   )
 
   const clickVisibleText = async (text) => {
@@ -818,6 +839,9 @@ try {
   // left one more editor behind, each with its own timers, and after a dozen of them Chrome was
   // loaded heavily enough that a newly opened editor would not mount at all - which then looked
   // like a broken test rather than a full browser.
+  if (restoreStorage) {
+    await restoreStorage().catch(() => {})
+  }
   if (targetId) {
     await call('Target.closeTarget', { targetId }).catch(() => {})
   }

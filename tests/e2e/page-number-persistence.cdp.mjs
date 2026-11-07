@@ -7,6 +7,12 @@
  * The per-section changes are not tested here - they live on the page break nodes and travel with
  * the content.
  *
+ * The interception alone used to be the only guard, and it caught a save only while the browser's own
+ * Server API URL happened to end in `api/documents/save`; the second Server API URL was not looked at.
+ * Now the editor is also pointed at an address under `.invalid`, a name reserved never to resolve,
+ * with the second Server API URL emptied, so a save the interception missed fails rather than reaching
+ * anyone's server. Everything in localStorage is put back at the end.
+ *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
 import assert from 'node:assert/strict'
@@ -71,8 +77,11 @@ const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: t
 
 // Profiles live in localStorage, shared with every other tab on this origin. Snapshot the shared keys
 // and put them back before leaving, so a test run never disturbs the user's own editor tab.
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
-let persistedBefore = null
+// Never a server: `.invalid` is reserved never to resolve. It still ends in the path the
+// interception answers, so the saves the test reads are answered there.
+const NOWHERE = 'http://page-number-persistence.invalid/api/documents/save'
+// The whole of localStorage, put back as it was found; a list of keys would miss some.
+let storedBefore = null
 
 const evaluate = async (expression) => {
   const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
@@ -83,20 +92,16 @@ const evaluate = async (expression) => {
 }
 
 const finish = async (code) => {
-  if (persistedBefore) {
-    // Unmounting the editor flushes state back into localStorage, which would undo the restore below.
-    // Freeze the shared keys in this dying tab first, then put the originals back.
+  if (storedBefore) {
+    // Frozen before it is put back: the page keeps running and would write again over the restore.
     await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const setItem = localStorage.setItem.bind(localStorage)
-      const removeItem = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (key, value) => { if (!frozen.includes(key)) setItem(key, value) }
-      localStorage.removeItem = (key) => { if (!frozen.includes(key)) removeItem(key) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === null) removeItem(key)
-        else setItem(key, value)
-      }
+      const si = Storage.prototype.setItem
+      localStorage.setItem = () => {}
+      localStorage.removeItem = () => {}
+      localStorage.clear = () => {}
+      Storage.prototype.clear.call(localStorage)
+      const saved = ${JSON.stringify(storedBefore)}
+      for (const [k, v] of Object.entries(saved)) si.call(localStorage, k, v)
       return true
     })()`).catch(() => {})
   }
@@ -152,11 +157,32 @@ listeners.push(async (msg) => {
   ).catch(() => {})
 })
 
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
+// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
+// so the old one is marked and not taken for the new one.
+const waitForEditor = async () => {
+  for (let i = 0; i < 150; i += 1) {
+    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
+    await sleep(200)
+  }
+  await sleep(2000)
 }
-await sleep(2000)
+await waitForEditor()
+storedBefore = await evaluate(`(() => {
+  const o = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+  return o
+})()`)
+// Saves go to the address that is never a server, to it alone, and to a server rather than to
+// Local Storage, so a save issues the POST the interception answers.
+await evaluate(`(() => {
+  localStorage.removeItem('practicaldocs:server-url-2')
+  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
+  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+  window.__pdocOldPage = true
+  return true
+})()`)
+await call('Page.reload', {}, sessionId)
+await waitForEditor()
 
 const wired = await evaluate(`(() => {
   let el = document.querySelector('.ProseMirror')
@@ -174,11 +200,6 @@ const wired = await evaluate(`(() => {
 })()`)
 assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
 
-persistedBefore = await evaluate(`(() => {
-  const out = {}
-  for (const k of ${JSON.stringify(PERSISTED_KEYS)}) out[k] = localStorage.getItem(k)
-  return out
-})()`)
 
 const shoot = async (name) => {
   const shot = await call('Page.captureScreenshot', { format: 'png' }, sessionId)

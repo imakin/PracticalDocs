@@ -13,6 +13,13 @@
  * Both halves are asserted: that B's folder holds the bytes, and that a save which cannot store an
  * image says so rather than reporting success.
  *
+ * The storage server must be the test's own, never the writer's: the test writes two documents to it
+ * and deletes them at the end. The editor is pointed at it before the first tab opens - Server API
+ * URL set to STORAGE_URL, the second Server API URL emptied, Save Destination the server. It used to
+ * save wherever the browser's own setting said, which in a fresh profile is the editor's built-in
+ * default and so could be the writer's server, while it read the result back from STORAGE_URL.
+ * Everything in localStorage is put back at the end.
+ *
  * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL; per adr/0006 there is no fallback.
  */
 import crypto from 'node:crypto'
@@ -34,14 +41,30 @@ const CDP = required('CDP_URL').replace(/\/$/, '')
 const EDITOR_URL = required('EDITOR_URL')
 const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
 
+const SAVE_URL = `${STORAGE}/api/documents/save`
+
 const DOC_A = 'saveas-probe-a'
 const DOC_B = 'saveas-probe-b'
-const PERSISTED_KEYS = [
-  'practicaldocs:default:document',
-  'practicaldocs:profiles',
-]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// Every later write to a tab's localStorage dropped. A tab writes its document back as it closes, and
+// that must not land on the settings this test chose, or after the originals are put back.
+const FREEZE = `(() => {
+  localStorage.setItem = () => {}
+  localStorage.removeItem = () => {}
+  localStorage.clear = () => {}
+  return true })()`
+const SNAPSHOT = `(() => {
+  const o = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+  return o })()`
+// Through the prototype, because the tab doing it is frozen.
+const RESTORE = (saved) => `(() => {
+  const si = Storage.prototype.setItem
+  Storage.prototype.clear.call(localStorage)
+  for (const [k, v] of Object.entries(${JSON.stringify(saved)})) si.call(localStorage, k, v)
+  return true })()`
 
 // The same 16x16 RGBA PNG the round-trip test uses: a real image the browser can decode, with
 // non-ASCII bytes so a lossy path would show up.
@@ -118,6 +141,10 @@ const call = (method, params = {}, sessionId) =>
   })
 
 const openTabs = []
+const runners = new Map()
+// The tab that holds localStorage as it was found and puts it back; see `openKeeper`.
+let keeper = null
+let storedBefore = null
 const failures = []
 const check = (label, ok, detail) => {
   console.log(
@@ -132,7 +159,16 @@ const finish = async (code) => {
   if (!closed) {
     closed = true
     for (const id of openTabs) {
+      await runners.get(id)?.(FREEZE).catch(() => {})
       await call('Target.closeTarget', { targetId: id }).catch(() => {})
+    }
+    if (keeper) {
+      if (storedBefore) {
+        await keeper.run(RESTORE(storedBefore)).catch(() => {})
+      }
+      await call('Target.closeTarget', { targetId: keeper.targetId }).catch(
+        () => {},
+      )
     }
     // This test carries its own fixture, so it takes both of them away again.
     for (const name of [DOC_A, DOC_B]) {
@@ -186,6 +222,7 @@ const newTab = async () => {
     }
     return r.result.value
   }
+  runners.set(targetId, run)
   for (let i = 0; i < 150; i += 1) {
     if (await run(`!!document.querySelector('.ProseMirror')`)) {
       break
@@ -212,30 +249,34 @@ const newTab = async () => {
       return res
     }
     return !!window.__ed })()`)
-  const freeze = async () => {
-    await run(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const setItem = localStorage.setItem.bind(localStorage)
-      const removeItem = localStorage.removeItem.bind(localStorage)
-      const saved = {}
-      for (const k of frozen) saved[k] = localStorage.getItem(k)
-      window.__restore = () => {
-        localStorage.setItem = (k, v) => { if (!frozen.includes(k)) setItem(k, v) }
-        localStorage.removeItem = (k) => { if (!frozen.includes(k)) removeItem(k) }
-        for (const [k, v] of Object.entries(saved)) { if (v === null) removeItem(k); else setItem(k, v) }
-      }
-      return true })()`)
-  }
-  await freeze()
   const close = async () => {
-    await run(`window.__restore && window.__restore()`).catch(() => {})
+    await run(FREEZE).catch(() => {})
     await call('Target.closeTarget', { targetId }).catch(() => {})
     const at = openTabs.indexOf(targetId)
     if (at >= 0) {
       openTabs.splice(at, 1)
     }
+    runners.delete(targetId)
   }
   return { targetId, run, close }
+}
+
+// localStorage belongs to the editor's origin, so the tab that keeps it is an editor tab. It reads all
+// of it, points the editor at the test's own storage server, alone, and is frozen at once, so it writes
+// nothing else until the end, when it puts back what it read. The tabs the test works in open after
+// it, and so they save where the test reads.
+const openKeeper = async () => {
+  const tab = await newTab()
+  openTabs.splice(openTabs.indexOf(tab.targetId), 1)
+  runners.delete(tab.targetId)
+  keeper = tab
+  storedBefore = await tab.run(SNAPSHOT)
+  await tab.run(`(() => {
+    localStorage.removeItem('practicaldocs:server-url-2')
+    localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(SAVE_URL)})
+    localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+    return true })()`)
+  await tab.run(FREEZE)
 }
 
 // Opening a stored document through the real Open dialog, the way a writer does.
@@ -291,6 +332,12 @@ const saveAs = async (tab, name) =>
   })()`)
 
 // ---------------------------------------------------------------------------
+await openKeeper()
+// Left over from a run that was stopped before its own clean-up.
+for (const name of [DOC_A, DOC_B]) {
+  await request('DELETE', `${STORAGE}/api/documents/${name}`).catch(() => {})
+}
+
 console.log('\nStep 1: a document with an image, saved as A')
 const first = await newTab()
 const inserted = await first.run(`(async () => {

@@ -10,8 +10,17 @@
  * compares the first line of every PDF page against the first line of the corresponding on-screen
  * sheet.
  *
- * Requires Chrome with --remote-debugging-port=9222, the dev server on :9000, and poppler-utils
- * (pdfinfo, pdftotext).
+ * The document comes from a storage server of the test's own, never the writer's, with a copy of the
+ * document on it: the Open dialog and every save the editor makes - autosave among them, which an
+ * opened document can trigger - go to the browser's Server API URL, so before anything is opened it is
+ * pointed at STORAGE_URL, alone (the second Server API URL emptied), and everything in localStorage
+ * is put back at the end. It used to open from whatever server the browser held, and every address
+ * and the document fell back to built-in defaults.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL, the document's name from PAGINATION_DOC.
+ * Per adr/0006 there is no fallback.
+ *
+ * Needs poppler-utils (pdfinfo, pdftotext).
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -21,10 +30,19 @@ import path from 'node:path'
 
 import WebSocket from 'ws'
 
-const CDP = (process.env.CDP_URL || 'http://127.0.0.1:9222').replace(/\/$/, '')
-const EDITOR_URL = process.env.EDITOR_URL || 'http://localhost:9000/practicaldocs'
-const DOCUMENT = process.env.PAGINATION_DOC || 'tesis4'
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
+const required = (name) => {
+  const value = process.env[name]
+  if (!value) {
+    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
+    process.exit(1)
+  }
+  return value
+}
+const CDP = required('CDP_URL').replace(/\/$/, '')
+const EDITOR_URL = required('EDITOR_URL')
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+// The document is the writer's to choose, and it must be on the test's own storage server.
+const DOCUMENT = required('PAGINATION_DOC')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const normalise = (text) => String(text).replace(/[^a-z0-9]/gi, '').toLowerCase()
@@ -82,7 +100,7 @@ const getJson = (url) =>
 
 const probe = await getJson(`${CDP}/json/version`).catch(() => null)
 if (!probe) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}. Start Chrome with --remote-debugging-port=9222.`)
+  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
   process.exit(1)
 }
 const { webSocketDebuggerUrl } = probe
@@ -108,7 +126,8 @@ const call = (method, params = {}, sessionId) =>
 const workDir = await mkdtemp(path.join(tmpdir(), 'pdoc-pagination-parity-'))
 const editorTarget = await call('Target.createTarget', { url: EDITOR_URL })
 const editorSession = (await call('Target.attachToTarget', { targetId: editorTarget.targetId, flatten: true })).sessionId
-let persistedBefore = null
+// The whole of localStorage, put back as it was found; a list of keys would miss some.
+let storedBefore = null
 let printTargetId = null
 
 const evaluate = async (expression, sessionId = editorSession) => {
@@ -117,15 +136,16 @@ const evaluate = async (expression, sessionId = editorSession) => {
   return r.result.value
 }
 const finish = async (code) => {
-  if (persistedBefore) {
+  if (storedBefore) {
+    // Frozen before it is put back: the page keeps running and would write again over the restore.
     await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const setItem = localStorage.setItem.bind(localStorage)
-      const removeItem = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) setItem(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) removeItem(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) removeItem(k); else setItem(k, v) }
+      const si = Storage.prototype.setItem
+      localStorage.setItem = () => {}
+      localStorage.removeItem = () => {}
+      localStorage.clear = () => {}
+      Storage.prototype.clear.call(localStorage)
+      const saved = ${JSON.stringify(storedBefore)}
+      for (const [k, v] of Object.entries(saved)) si.call(localStorage, k, v)
       return true
     })()`).catch(() => {})
   }
@@ -141,12 +161,31 @@ process.on('unhandledRejection', async (e) => { if (bailing) return; bailing = t
 
 await call('Page.enable', {}, editorSession)
 await call('Runtime.enable', {}, editorSession)
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
+// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
+// so the old one is marked and not taken for the new one.
+const waitForEditor = async () => {
+  for (let i = 0; i < 150; i += 1) {
+    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
+    await sleep(200)
+  }
+  await sleep(2000)
 }
-await sleep(2000)
-persistedBefore = await evaluate(`(() => { const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o })()`)
+await waitForEditor()
+storedBefore = await evaluate(`(() => {
+  const o = {}
+  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
+  return o
+})()`)
+// The Open dialog reads the test's own server, and any save the editor makes goes there, alone.
+await evaluate(`(() => {
+  localStorage.removeItem('practicaldocs:server-url-2')
+  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(`${STORAGE}/api/documents/save`)})
+  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
+  window.__pdocOldPage = true
+  return true
+})()`)
+await call('Page.reload', {}, editorSession)
+await waitForEditor()
 
 // The Open dialog has no button of its own any more; it is reached through the status control.
 const statusClicked = await evaluate(`(() => {
