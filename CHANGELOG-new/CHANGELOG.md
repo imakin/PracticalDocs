@@ -1,3 +1,9 @@
+### The Tests That Save Leave The Second Server Alone
+
+- `Asked For By The Writer`, as P0: five tests pointed the Server API URL away from any real server but left the second Server API URL as the browser had it, so in a browser with a second server set a save also wrote the test's document there, and nothing deleted it. `save-to-another-server`, `server-url-history` and `save-without-host-handler` press Save or Ctrl+S; `toc-click` and `floating-contents` could reach it through autosave.
+- `Fixed`: each removes `practicaldocs:server-url-2` for the run and puts it back at the end. The three that save also put back what their own saves leave in localStorage (`practicaldocs:profiles`, `document.content`, `document.json`, `document.snapshot`, `practicaldocs:server-url-history`), and the two that put their keys back unfrozen now freeze them.
+- `Checked` with a decoy second server that records every request: the old versions of the three that save sent it four documents, and two of them went red; the changed ones sent it nothing, passed, and left the second URL as they found it. `toc-click` and `floating-contents` pass as before.
+
 ### One Harness And One Private Stack For Every Browser Test
 
 - `Asked For By The Writer`, as P0 of `tests/TEST-PLAN.md`: make every browser test safe to run in any browser before anything else in the suite changes.

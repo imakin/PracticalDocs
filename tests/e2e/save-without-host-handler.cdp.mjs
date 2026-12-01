@@ -78,6 +78,11 @@ if (windowId !== undefined) {
 const PERSISTED_KEYS = [
   'practicaldocs:save-target',
   'practicaldocs:server-url',
+  // Cleared for the run: Ctrl+S writes to the second Server API URL as well, and in the writer's
+  // browser that is a real server of theirs, where nothing would delete this test's document.
+  'practicaldocs:server-url-2',
+  // Every save writes the editor's profiles here too.
+  'practicaldocs:profiles',
   'document.content',
   'document.json',
   'document.snapshot',
@@ -97,10 +102,16 @@ const shoot = async (name) => {
 }
 const finish = async (code) => {
   if (persistedBefore) {
+    // Frozen before they are put back: the page keeps running and would write them again over the
+    // restore.
     await evaluate(`(() => {
+      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
+      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
+      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
+      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
       const saved = ${JSON.stringify(persistedBefore)}
       for (const [k, v] of Object.entries(saved)) {
-        if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v)
+        if (v === null) ri(k); else si(k, v)
       }
       return true
     })()`).catch(() => {})
@@ -129,6 +140,15 @@ await sleep(2500)
 persistedBefore = await evaluate(`(() => {
   const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
 })()`)
+// No second server while this runs, and a reload so the popup shows the empty field a person would see.
+// The old page is marked, so the wait below cannot mistake it for the new one.
+await evaluate(`(() => { localStorage.removeItem('practicaldocs:server-url-2'); window.__pdocOldPage = true; return true })()`)
+await call('Page.reload', {}, sessionId)
+for (let i = 0; i < 150; i += 1) {
+  if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
+  await sleep(200)
+}
+await sleep(2500)
 
 // The browser's leave-site prompt is answered rather than left to block anything this test does.
 ws.on('message', (raw) => {

@@ -97,6 +97,15 @@ const PERSISTED_KEYS = [
   'practicaldocs:server-url',
   'practicaldocs:server-url-history',
   'practicaldocs:save-target',
+  // Cleared for the run: Save writes to the second Server API URL as well, and in the writer's
+  // browser that is a real server of theirs, where nothing would delete this test's document.
+  'practicaldocs:server-url-2',
+  // Every save also writes these: the editor's profiles and the copy of the document a reload
+  // falls back on.
+  'practicaldocs:profiles',
+  'document.content',
+  'document.json',
+  'document.snapshot',
 ]
 let persistedBefore = null
 const evaluate = async (expression) => {
@@ -153,8 +162,12 @@ await waitForEditor()
 persistedBefore = await evaluate(`(() => {
   const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
 })()`)
-// The test reads only the list it builds itself.
-await evaluate(`localStorage.removeItem('practicaldocs:server-url-history')`)
+// The test reads only the list it builds itself, and saves to no second server.
+await evaluate(`(() => {
+  localStorage.removeItem('practicaldocs:server-url-history')
+  localStorage.removeItem('practicaldocs:server-url-2')
+  return true
+})()`)
 await call('Page.reload', {}, sessionId)
 await waitForEditor()
 

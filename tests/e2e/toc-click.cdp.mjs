@@ -15,7 +15,8 @@
  *
  * Nothing is saved anywhere. Autosave fires five minutes after a change, far longer than this test
  * runs, and the Server API URL is pointed at an address nobody listens on while it runs in case it
- * does not. The localStorage keys the test touches are frozen and put back at the end.
+ * does not, with the second Server API URL cleared. The localStorage keys the test touches are frozen
+ * and put back at the end.
  *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
@@ -122,6 +123,9 @@ const PERSISTED_KEYS = [
   'practicaldocs:default:document',
   'practicaldocs:profiles',
   'practicaldocs:server-url',
+  // Cleared for the run: an autosave would write to the second Server API URL as well, and in the
+  // writer's browser that is a real server of theirs.
+  'practicaldocs:server-url-2',
   VISIBLE_KEY,
 ]
 let persistedBefore = null
@@ -189,6 +193,7 @@ await evaluate(`(() => {
   localStorage.removeItem(${JSON.stringify(VISIBLE_KEY)})
   localStorage.removeItem('practicaldocs:default:document')
   localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
+  localStorage.removeItem('practicaldocs:server-url-2')
   return true
 })()`)
 await call('Page.reload', {}, sessionId)
