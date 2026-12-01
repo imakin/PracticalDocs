@@ -104,6 +104,64 @@ test('every numeral style this editor offers has a PDF style', () => {
   assert.deepEqual(ranges.map((r) => r.style), ['D', 'r', 'R', 'a', 'A'])
 })
 
+test('a page counted 0 is a label of its own, with no numeral style', () => {
+  // PDF allows no /St below 1; a reader handed /St 0 labels the pages 1, 2, 3 (MuPDF, measured).
+  assert.deepEqual(pageLabelRanges([
+    { index: 1, value: 0, format: 'numeric' },
+    { index: 2, value: 1, format: 'numeric' },
+    { index: 3, value: 2, format: 'numeric' },
+  ]), [
+    { from: 0, prefix: '0' },
+    { from: 1, style: 'D', start: 1 },
+  ])
+  // In numerals with no zero the page prints 0 in digits, and its label says the same.
+  assert.deepEqual(pageLabelRanges([
+    { index: 1, value: 0, format: 'roman-lower' },
+    { index: 2, value: 1, format: 'roman-lower' },
+  ]), [
+    { from: 0, prefix: '0' },
+    { from: 1, style: 'r', start: 1 },
+  ])
+})
+
+test('no label range starts below 1', () => {
+  const ranges = pageLabelRanges([
+    { index: 1, value: -1, format: 'numeric' },
+    { index: 2, value: 0, format: 'numeric' },
+    { index: 3, value: 1, format: 'numeric' },
+    { index: 4, value: 0, format: 'numeric' },
+    { index: 5, value: 1, format: 'numeric' },
+  ])
+  assert.deepEqual(ranges, [
+    { from: 0, prefix: '-1' },
+    { from: 1, prefix: '0' },
+    { from: 2, style: 'D', start: 1 },
+    { from: 3, prefix: '0' },
+    { from: 4, style: 'D', start: 1 },
+  ])
+})
+
+test('a page counted 0 is written as a prefix label and no /St', async () => {
+  const bytes = await writePdfOutline(await makePdf(3), {
+    pages: [
+      { index: 1, value: 0, format: 'numeric' },
+      { index: 2, value: 1, format: 'numeric' },
+      { index: 3, value: 2, format: 'numeric' },
+    ],
+  })
+  const back = await PDFDocument.load(bytes)
+  const nums = back.catalog.lookup(PDFName.of('PageLabels')).lookup(PDFName.of('Nums'))
+  assert.equal(nums.size(), 4)
+  assert.equal(nums.get(0).asNumber(), 0)
+  const zero = nums.lookup(1)
+  assert.equal(zero.lookup(PDFName.of('P')).decodeText(), '0')
+  assert.equal(zero.lookup(PDFName.of('S')), undefined)
+  assert.equal(zero.lookup(PDFName.of('St')), undefined)
+  assert.equal(nums.get(2).asNumber(), 1)
+  assert.equal(nums.lookup(3).lookup(PDFName.of('S')).asString(), '/D')
+  assert.equal(nums.lookup(3).lookup(PDFName.of('St')).asNumber(), 1)
+})
+
 test('the written outline is really in the bytes, nested and pointing at the right pages', async () => {
   const bytes = await writePdfOutline(await makePdf(4), {
     entries,

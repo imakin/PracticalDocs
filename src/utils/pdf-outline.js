@@ -79,6 +79,11 @@ export const outlineTitle = (node) =>
  * A range starts wherever the style changes or the count stops running on by one, which is exactly
  * where a section starts in this editor - so front matter in roman and a body restarting at 1 come
  * out as two ranges without anything having to say so.
+ *
+ * A page counted 0, or below, is a range of its own with no numeral style, only a `prefix`: PDF allows
+ * no `/St` under 1, and a reader handed `/St 0` makes its own guess - MuPDF labelled 0, 1, 2 as 1, 2, 3.
+ * A label that is all prefix reads the same in every reader, and it is what the page prints: digits, in
+ * every numeral system.
  */
 export const pageLabelRanges = (pages) => {
   const list = Array.isArray(pages) ? pages : []
@@ -89,6 +94,10 @@ export const pageLabelRanges = (pages) => {
     const start = Number.isFinite(Number(page.value))
       ? Math.trunc(Number(page.value))
       : index + 1
+    if (start < 1) {
+      ranges.push({ from: index, prefix: String(start) })
+      continue
+    }
     const previous = ranges[ranges.length - 1]
     if (previous && previous.style === style && previous.start + (index - previous.from) === start) {
       continue
@@ -186,8 +195,12 @@ export const writePdfOutline = async (
     for (const range of ranges) {
       nums.push(PDFNumber.of(range.from))
       const entry = context.obj({})
-      entry.set(PDFName.of('S'), PDFName.of(range.style))
-      entry.set(PDFName.of('St'), PDFNumber.of(range.start))
+      if (range.prefix !== undefined) {
+        entry.set(PDFName.of('P'), PDFHexString.fromText(range.prefix))
+      } else {
+        entry.set(PDFName.of('S'), PDFName.of(range.style))
+        entry.set(PDFName.of('St'), PDFNumber.of(range.start))
+      }
       nums.push(entry)
     }
     const labels = context.obj({})

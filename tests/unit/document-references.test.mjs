@@ -41,6 +41,28 @@ test('converts numbers to Roman and Alphabet formats', () => {
   assert.equal(formatSingleNumber(3, 'alpha-upper'), 'C')
 })
 
+test('0 is a number, not a missing one', () => {
+  // A page count may start at 0. Read as "no number", 0 printed 1, and the page after it printed 1 too.
+  assert.equal(formatSingleNumber(0), '0')
+  assert.equal(formatSingleNumber(0, 'numeric'), '0')
+  assert.equal(formatSingleNumber(-2), '-2')
+  // Only what is not a number at all falls back to the 1 a count starts from.
+  assert.equal(formatSingleNumber(undefined), '1')
+  assert.equal(formatSingleNumber(null), '1')
+  assert.equal(formatSingleNumber(''), '1')
+  assert.equal(formatSingleNumber('x'), '1')
+})
+
+test('numerals with no zero print 0 in digits', () => {
+  // The writer's choice, 2026-12-01: roman numerals and letters have no zero, so 0 is written as 0.
+  for (const style of ['roman-upper', 'roman-lower', 'alpha-upper', 'alpha-lower']) {
+    assert.equal(formatSingleNumber(0, style), '0', style)
+    assert.equal(formatSingleNumber(-1, style), '-1', style)
+  }
+  assert.equal(formatSingleNumber(1, 'roman-lower'), 'i')
+  assert.equal(formatSingleNumber(1, 'alpha-lower'), 'a')
+})
+
 test('supports per-profile styles, templates, and ON/OFF toggles', () => {
   const profiles = [
     {

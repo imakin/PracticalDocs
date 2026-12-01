@@ -1,3 +1,15 @@
+### A Page Count That Starts At 0 Prints 0
+
+- `Found, Then Fixed When Asked`: the Page Numbers panel accepts 0 as a start value, for the document and for a page break that restarts the count, and the engine counted from it correctly - 0, 1, 2. But the numeral was written by `formatSingleNumber`, which read 0 as "no number" (`Number(num) || 1`) and wrote 1 in its place, so the first page and the second both printed 1, and a break restarting at 0 printed 1 where the page after it did too. The export reads the numbers the engine drew, so the PDF carried the same pair, and so did the contents and the floating contents; in roman numerals it was i, i, ii. Only something that is not a number at all falls back to 1 now. `src/utils/document-references.js`.
+- `Asked Of The Writer`: roman numerals and letters have no zero. The writer chose that such a page prints 0 in digits and the count carries on in its own numerals: 0, i, ii.
+- `Found, Fixed With It`: the PDF Bookmarks button wrote the page labels a PDF reader shows in its page box as a range starting at `/St 0`, which PDF does not allow; MuPDF read 0, 1, 2 as 1, 2, 3. A page counted 0 is now a label of its own made only of the prefix "0", and the count goes on from 1 in a range of its own. `src/utils/pdf-outline.js`.
+- `Not Changed`: a start of 1 or more prints as before. Heading, figure and table numbers are untouched; their counters never reach 0. The panel already accepted 0 and a save already kept it.
+- `Test script`: `tests/e2e/page-number-start-zero.cdp.mjs` types three short pages divided by two page breaks from the Page tab, turns numbering on in the Page Numbers panel, types 0 into Start at, clicks the second break and restarts it at 0, then switches Numerals to i, ii, iii. It reads the numbers drawn on the sheets and, after Export > PDF, on each page of the printed PDF. Before the fix 6 of its 25 checks failed; after, all 25 pass. Unit tests in `page-numbering`, `document-references` and `pdf-outline`: 9 fail on the old code and pass on the fix. Screenshots `tests/screenshots/page-number-start-zero-numeric.png` and `tests/screenshots/page-number-start-zero-roman.png`.
+
+  ```bash
+  npm run test:e2e:page-number-start-zero
+  ```
+
 ### Open Document... Opens The Dialog From Every Tab
 
 - `Found By The Floating Contents Session, Fixed When The Writer Asked`: Open Document... in the save status popup did nothing while any ribbon tab other than Home was shown: Insert, Table, Tools, Page, View or Export. The Open & Load dialog was rendered inside the Home tab's block, of the ribbon and of the classic toolbar alike, so on every other tab it did not exist. The press was remembered all the same, and going back to Home later brought the dialog up on its own. The dialog now sits outside the tab blocks. `src/components/toolbar/ribbon.vue`, `src/components/toolbar/classic.vue`.

@@ -89,8 +89,19 @@ export const toAlphabet = (num, uppercase = true) => {
   return uppercase ? result : result.toLowerCase()
 }
 
+/**
+ * A number in the numerals asked for.
+ *
+ * Only something that is not a number at all falls back to 1. A 0 is a number: a page count may start
+ * there, and reading it as "no number" printed 1 on the first page and 1 again on the second.
+ *
+ * Roman numerals and letters have no zero and nothing below it. The writer chose (2026-12-01) that such
+ * a page prints its number in digits, 0, and the count carries on in its own numerals from i or a.
+ */
 export const formatSingleNumber = (num, style = 'numeric') => {
-  const n = Number(num) || 1
+  const value = num === null || num === '' ? Number.NaN : Number(num)
+  const n = Number.isFinite(value) ? value : 1
+  if (n < 1) return String(n)
   if (style === 'roman-upper') return toRoman(n, true)
   if (style === 'roman-lower') return toRoman(n, false)
   if (style === 'alpha-upper') return toAlphabet(n, true)

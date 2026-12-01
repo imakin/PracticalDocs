@@ -165,6 +165,31 @@ test('one break can restart while the plain ones around it carry on', () => {
 test('restarting at zero is still possible when asked for explicitly', () => {
   const out = computePageNumbers(3, { enabled: true }, [{ atSheet: 1, startAt: 0 }])
   assert.deepEqual(out.map((r) => r.value), [1, 0, 1])
+  // What the reader sees, not only the count: 0 used to print as 1, so two pages read 1.
+  assert.deepEqual(texts(out), ['1', '0', '1'])
+})
+
+test('a document can start its count at zero', () => {
+  const out = computePageNumbers(3, { enabled: true, startAt: 0 }, [])
+  assert.deepEqual(out.map((r) => r.value), [0, 1, 2])
+  assert.deepEqual(texts(out), ['0', '1', '2'])
+})
+
+test('a zero in numerals that have none is printed in digits', () => {
+  // The writer's choice, 2026-12-01: the page counted 0 prints 0, the count goes on in its numerals.
+  assert.deepEqual(texts(computePageNumbers(3, { enabled: true, startAt: 0, format: 'roman-lower' }, [])),
+    ['0', 'i', 'ii'])
+  assert.deepEqual(texts(computePageNumbers(3, { enabled: true, startAt: 0, format: 'alpha-upper' }, [])),
+    ['0', 'A', 'B'])
+  assert.deepEqual(
+    texts(computePageNumbers(4, { enabled: true }, [{ atSheet: 2, startAt: 0, format: 'roman-upper' }])),
+    ['1', '2', '0', 'I'],
+  )
+})
+
+test('a zero goes through the template like any number', () => {
+  const out = computePageNumbers(2, { enabled: true, startAt: 0, template: 'Page {number} of {total}' }, [])
+  assert.deepEqual(texts(out), ['Page 0 of 2', 'Page 1 of 2'])
 })
 
 test('the page that opens a chapter can carry its number somewhere else', () => {
