@@ -53,6 +53,7 @@
 <script setup>
 import { findMarkdownBlock } from '@/extensions/markdown-block'
 import { crossReferenceToken } from '@/utils/markdown'
+import { offeredReferenceTargets } from '@/utils/reference-targets'
 
 const editor = inject('editor')
 
@@ -91,8 +92,10 @@ const displayOptions = $computed(() => [
 ])
 
 const openDialog = () => {
+  // The plan records every block that could carry a number; the list offers only what a reference can
+  // point at - sections, labelled captions and citations. See src/utils/reference-targets.js.
   editor.value?.commands.getReferenceTargets((items) => {
-    targets = items
+    targets = offeredReferenceTargets(items, editor.value?.state?.doc)
   })
   targetId = targets[0]?.targetId || ''
   displayMode = 'label'

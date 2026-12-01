@@ -1,3 +1,15 @@
+### The Cross-Reference Dialog Offers What A Reference Can Point At
+
+- `Found, Then Fixed When Asked`: the Target list was the reference plan's whole record - every paragraph of the document, every table cell, the table itself under its id, and every empty line under its id. A reference to a table read the missing-target text, since a table carries no label of its own (adr/0017). It now offers every heading that is a section, every block a profile labels - a caption given the Figure or the Table profile - and every citation. A heading inside a table is a styled cell, not a section (adr/0023), and is not offered. An option reads as one line, `BAB I: Pendahuluan`, where the heading template's line break showed as `BAB I : Pendahuluan`. `src/utils/reference-targets.js`, `src/components/menus/toolbar/insert/cross-reference.vue`.
+- `Asked Of The Writer`: a chapter heading whose numbering is off, such as a preface or the bibliography, is offered too, and a reference to it reads its title. The writer: "ikut ditawarkan".
+- `Not Changed`: the reference plan itself, which still records every block so the numbering can count; references already in a document, which point at their target by id. A heading inside a markdown block is still not a target.
+- `Test scripts`: `tests/e2e/cross-reference-targets.cdp.mjs` types a chapter (Title 1), a plain paragraph, a caption (Figure), a heading whose profile numbers nothing (Title 4) and a two by two table with one cell given Title 3, opens Insert > Cross-reference, reads every option of the Target list, and inserts a reference to the unnumbered heading. Before the fix 5 of its 13 checks failed; after, all 13 pass. `tests/unit/reference-targets.test.mjs`, 8 tests, covers citations and builds a real document for the table rule. Screenshot `tests/screenshots/cross-reference-targets.png`.
+
+  ```bash
+  npm run test:e2e:cross-reference-targets
+  npm run test:unit:reference-targets
+  ```
+
 ### A Template's Help Names The Placeholders The Writer Types
 
 - `Found, Then Fixed When Asked`: the Edit Profile dialog explains its Placement Template in a sentence that names `{number}`, `{h1}` and `{h6}`, and the list's Numbering Template dialog one that names `{number}` and `{parent}`. vue-i18n reads braces in a message as its own placeholders, and neither call gave them a value, so every one came out empty: the writer read " is this profile's own count.  to  are the enclosing heading numbers", with nothing to type. Each placeholder is now given itself as its value, so the sentence stays whole for every language. `src/components/menus/toolbar/base/heading.vue`, `src/extensions/list-item/node-view.vue`.
