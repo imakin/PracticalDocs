@@ -285,18 +285,24 @@ const allCards = computed(() => {
     }))
 })
 
-const isCardActive = (item) => {
-  if (!editor.value) return false
-
+// The profile of the block the cursor is in. A computed, so typing - which moves the selection on
+// every character - redraws the cards only when the cursor reaches a block of another profile.
+const selectionProfileId = computed(() => {
+  if (!editor.value) return null
   const { $from } = editor.value.state.selection
-  let currentProfileId = null
   for (let d = $from.depth; d >= 0; d -= 1) {
     const node = $from.node(d)
     if (['heading', 'image', 'table', 'paragraph'].includes(node.type.name)) {
-      currentProfileId = node.attrs.numberingProfileId || null
-      break
+      return node.attrs.numberingProfileId || null
     }
   }
+  return null
+})
+
+const isCardActive = (item) => {
+  if (!editor.value) return false
+
+  const currentProfileId = selectionProfileId.value
 
   if (item.id && currentProfileId) {
     return item.id === currentProfileId

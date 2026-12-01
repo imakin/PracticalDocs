@@ -41,6 +41,7 @@ import { Editor, EditorContent } from '@tiptap/vue-3'
 import { getDefaultExtensions, inputAndPasteRules } from '@/extensions'
 import { contentTransform } from '@/utils/content-transform'
 import { addHistory } from '@/utils/history-record'
+import { settleEditorReads } from '@/utils/settled-editor-reads'
 
 const destroyed = inject('destroyed')
 const page = inject('page')
@@ -147,6 +148,9 @@ const editorInstance = new Editor({
     flushSyncDocumentContent()
   },
 })
+// Before anything renders with it: the toolbar's reads of the editor redraw a button only when its
+// answer changes, not on every transaction (`src/utils/settled-editor-reads.js`).
+settleEditorReads(editorInstance)
 const editor = inject('editor')
 editor.value = editorInstance
 editor.value.storage.container = container
