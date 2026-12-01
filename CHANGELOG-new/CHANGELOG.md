@@ -1,3 +1,7 @@
+### The Test Plan
+
+- `Asked For By The Writer`: a map of what every test guards, how it drives the editor and what it can touch; the status of every test from today's runs; the verification of every fix of 2026-12-01; the gaps and debts; and the order to close them in, and what P2 has closed so far. `tests/TEST-PLAN.md`.
+
 ### A Cross-Reference Survives A Save And An Open: The Regression Test
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: STATE.md recorded that the fix for the Link mark eating cross-references (`e809002`, old `fc67c4f`) had no automated regression test.
