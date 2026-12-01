@@ -26,9 +26,20 @@ export default Extension.create({
             return false
           }
           const runs = []
-          state.doc.nodesBetween(from, to, (node, pos) => {
+          // The selected text just before the run, in the same line: a word that bold or a link
+          // cuts in two is still one word, and Capitalize must not start a new one where the mark
+          // starts. Anything that is not text - a block, a line break, a picture, a formula -
+          // starts afresh, and so does the start of the selection.
+          let parent = null
+          let before = ''
+          state.doc.nodesBetween(from, to, (node, pos, parentNode) => {
             if (!node.isText || !node.text) {
+              before = ''
               return
+            }
+            if (parentNode !== parent) {
+              parent = parentNode
+              before = ''
             }
             const start = Math.max(pos, from)
             const end = Math.min(pos + node.nodeSize, to)
@@ -36,7 +47,9 @@ export default Extension.create({
               return
             }
             const text = node.text.slice(start - pos, end - pos)
-            const next = transform(text)
+            const next = transform(text, before)
+            // Two characters are all a word boundary is decided on (see `utils/text-case.js`).
+            before = [...(before + text)].slice(-2).join('')
             if (next !== text) {
               runs.push({ start, end, next, marks: node.marks })
             }

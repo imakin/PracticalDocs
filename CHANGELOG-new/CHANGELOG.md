@@ -1,3 +1,16 @@
+### Capitalize Starts A Word Only Where A Word Starts
+
+- `Found By The Test Track`: Capitalize started a new word after every character that was not a letter, and at the start of every run of text. So `don't` became `Don'T`, `3rd` became `3Rd`, `jum'at` became `Jum'At`, and a word with bold in the middle of it, `ja` + **`kar`** + `ta`, became `JaKarTa`. A word is now letters, the accent marks on them and digits; an apostrophe between two of those is inside the word, straight, curly or U+02BC. Each run is told the text before it in the same line, so a mark that starts or stops inside a word no longer starts one. `src/utils/text-case.js`, `src/extensions/text-case.js`.
+- `What The Writer Sees`: `Don't Stop, It's The 3rd Time`, `Jum'at Ke-2, Qur'an`, and `Jakarta` with the same letters bold as before. From the same rule: `O'BRIEN` becomes `O'brien`, `4G` becomes `4g`.
+- `Not Changed`: a hyphen, a space, a bracket or a quote before a word still starts one: `Trade-Off`, `Di-Phk`, `Anak-Anak`, `'Kutip'`, `Rock 'N' Roll`. The start of the selection is still the start of a word. UPPERCASE and lowercase are as they were. There is no Title Case.
+- `Test script`: `tests/unit/text-case.test.mjs`, 12 tests, 4 of which fail before the fix. `tests/e2e/text-case.cdp.mjs`, now driven by the mouse and the keyboard: it types its own document, makes bold runs with Ctrl+B, selects with Ctrl+A and clicks the buttons in the selection bar. Before the fix 4 of its 22 checks fail; after, all 22 pass. Screenshot `tests/screenshots/text-case-capitalize.png`.
+- `Details`: See [Change Case](./details/text-case.md).
+
+  ```bash
+  npm run test:unit:text-case
+  npm run test:e2e:text-case
+  ```
+
 ### Code In A Markdown Block Ends With Its Last Line
 
 - `Found, Fixed When The Writer Asked`: markdown-it ends the content of every code block - fenced or indented - with a newline, and the code block kept it, so every code block in a Markdown Block was drawn with an empty line below its last line of code that the writer never typed. Only that one newline is dropped now, where the markdown is rendered. `src/utils/markdown.js`.
