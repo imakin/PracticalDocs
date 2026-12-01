@@ -1,3 +1,13 @@
+### The Save Destination Radios Stand In A Line
+
+- `Found, Fixed When The Writer Asked`: the three Save Destination radios were drawn staggered. The radio group's own style is made for a row: it centres its radios across the line and puts 24px after each one. The popup lays the group out as a column, so each radio was centred across the popup and pushed 12px to the left, and the three, being of different widths, stood 27px, 44px and 0px in from the "Save Destination:" title. The group now starts each radio at the left edge, with nothing after it. `src/components/toolbar/index.vue`.
+- `What The Writer Sees`: the three radios one under another, their circles under the start of the title. Checked at 1920, 1600, 1366, 1280, 1024, 978 and 800 px wide: the same at each, each radio on one line, the popup inside the window.
+- `Test script`: `tests/e2e/save-destination-radios.cdp.mjs` opens the popup with the mouse at 1600, 1366, 1024 and 800 px. It measures where each radio and its circle are drawn against the title. Before the fix 8 of its 20 checks fail; after, all 20 pass. Screenshot `tests/screenshots/save-destination-radios.png`.
+
+  ```bash
+  npm run test:e2e:save-destination-radios
+  ```
+
 ### The Save Status Popup Says "Saved at" Once
 
 - `Found, Fixed When The Writer Asked`: the popup's second row is a label, `Saved at:`, followed by the time of the last save. The time was written with the words the status button uses on its own, `Saved at {time}`, so after a save the row read "Saved at: Saved at 2 seconds ago", and the same each time the popup was opened and the time drawn again. Italian and Russian doubled their words the same way. The row now gives the label and then the time alone. `src/components/toolbar/index.vue`.

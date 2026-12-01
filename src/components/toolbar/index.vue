@@ -553,10 +553,18 @@ const setContentFromCache = () => {
   margin-bottom: 6px;
   color: var(--pdoc-text-color);
 }
+// One radio under another, each at the left edge. The radio group's own style is made for a row:
+// it centres its radios across the line and puts 24px after each one. In a column the first centred
+// each radio across the popup, so radios of different widths stood at different places, and the
+// second pushed each of them a further 12px to the left.
 .pdoc-save-target-group {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
+  :deep(.pdoc-radio) {
+    margin-right: 0;
+  }
 }
 .pdoc-server-url-field {
   margin-top: 8px;
