@@ -8,6 +8,7 @@ import {
   buildReferencePlan,
   getCrossReferenceText,
   getReferenceTargetOptionLabel,
+  TABLE_TEXT_PROFILE_ID,
 } from '@/utils/document-references'
 import { isInsideTable } from '@/utils/heading-scope'
 import {
@@ -45,6 +46,27 @@ const defaultProfiles = () => [
           marginBottom: '0.25em',
           indent: 1,
           textAlign: 'justify',
+        },
+        {
+          // Text in a table cell is not body text. Under Normal a cell took its first-line indent and
+          // its justification, which spread the words of a narrow cell apart and broke them. Chosen by
+          // the writer (2026-12-01): a cell's paragraph starts on this profile instead - left aligned,
+          // no indent, Normal's font and size - and it is changed in the Profiles dialog like any other.
+          // Only a paragraph that follows no profile yet is given it, so a cell written before it
+          // existed keeps the profile it has (`findProfile` in `src/utils/document-references.js`).
+          id: TABLE_TEXT_PROFILE_ID,
+          name: 'Table Text',
+          enabled: false,
+          style: 'numeric',
+          template: '',
+          targetType: 'paragraph',
+          fontFamily: '',
+          fontSize: '12pt',
+          fontWeight: 'normal',
+          lineHeight: '1.5',
+          marginBottom: '0.25em',
+          indent: 0,
+          textAlign: 'left',
         },
         {
           id: 'profile-h1',
@@ -346,6 +368,11 @@ const collectTargetDescriptors = (doc) => {
       // none. The table itself is still numbered, and so is a figure in one of its cells - only the
       // heading's claim to be a section is refused. See `src/utils/heading-scope.js`.
       inTable: targetType === 'heading' && isInsideTable(doc, pos),
+      // A paragraph in a cell that follows no profile yet starts on Table Text rather than Normal.
+      inTableCell:
+        targetType === 'paragraph' &&
+        !node.attrs.numberingProfileId &&
+        isInsideTable(doc, pos),
       targetId: getTargetId(node, targetType),
       number: node.attrs.referenceNumber,
       label: node.attrs.referenceLabel,

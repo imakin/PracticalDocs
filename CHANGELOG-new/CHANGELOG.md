@@ -1,3 +1,12 @@
+### Text In A New Table Cell Starts On Table Text, Not Normal
+
+- `Asked Of The Writer, Chosen By The Writer`: a table's cells took the Normal profile - justified, with a first-line indent - which spread the words of a narrow cell apart and broke them. There is now a built-in profile, Table Text: left aligned, no indent, Normal's font and size, in the Profiles dialog like any other. A paragraph in a cell that follows no profile yet is given it: a new table, a new row, Enter inside a cell. A document saved before keeps its cells on Normal, as the writer chose; a row added to one of its tables starts on Table Text. `src/extensions/document-references/index.js`, `src/utils/document-references.js`.
+- `Test script`: `tests/e2e/table-text-profile.cdp.mjs` writes a paragraph and a table, adds a paragraph in a cell and a row, opens a saved document of its own through the Open dialog's file chooser and adds a row there, and reads the profile, alignment, first-line indent and font size each paragraph is drawn with. Before the change 9 of its 24 checks failed; after it, all 24 pass. Unit test `tests/unit/table-text-profile.test.mjs`. Screenshots `tests/screenshots/table-text-profile-new-table.png`, `table-text-profile-old-document.png`.
+
+  ```bash
+  npm run test:e2e:table-text-profile
+  ```
+
 ### A Table Row Moves To The Next Page Whole, And The Page Number Stays Out Of The Table
 
 - `Found By The README Session, Fixed`: a table row that reached the foot of a sheet was cut on screen. The engine broke inside the row's longest cell, so only that cell's text moved: the row stretched across the bottom margin and the gap, its short cells floated across the boundary, and the page number drawn in that margin sat inside the table. Print kept the row whole (`tr { page-break-inside: avoid }`). The break now goes before the row - before the whole table when it is the first row - so the row starts the next sheet's column and the margin it left holds only the page number. A row taller than a column still breaks inside, as before. `src/extensions/pagination/index.js`.

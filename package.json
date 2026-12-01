@@ -133,7 +133,8 @@
     "test:unit:reference-targets": "node --test tests/unit/reference-targets.test.mjs",
     "test:e2e:floating-contents-room": "node tests/e2e/floating-contents-room.cdp.mjs",
     "test:e2e:sheet-after-last-break": "node tests/e2e/sheet-after-last-break.cdp.mjs",
-    "test:e2e:table-row-at-sheet-foot": "node tests/e2e/table-row-at-sheet-foot.cdp.mjs"
+    "test:e2e:table-row-at-sheet-foot": "node tests/e2e/table-row-at-sheet-foot.cdp.mjs",
+    "test:e2e:table-text-profile": "node tests/e2e/table-text-profile.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

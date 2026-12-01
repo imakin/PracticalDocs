@@ -216,6 +216,9 @@ const createUniqueId = (targetType, seenIds, createId) => {
   return `${prefix}-${seenIds.size + 1}`
 }
 
+/** The built-in profile a paragraph in a table cell starts on (`defaultProfiles`). */
+export const TABLE_TEXT_PROFILE_ID = 'profile-table-text'
+
 const findProfile = (descriptor, profiles = []) => {
   if (!Array.isArray(profiles) || profiles.length === 0) return null
   if (descriptor.numberingProfileId) {
@@ -230,6 +233,19 @@ const findProfile = (descriptor, profiles = []) => {
       profiles.find(
         (p) => p.targetType === 'heading' && p.level === descriptor.level,
       ) || profiles.find((p) => p.targetType === 'heading' && !p.level)
+    )
+  }
+  // A new paragraph in a table cell starts on Table Text, chosen by the writer; any other new
+  // paragraph starts on the first paragraph profile that is not Table Text, which is Normal.
+  if (descriptor.targetType === 'paragraph') {
+    if (descriptor.inTableCell) {
+      const tableText = profiles.find((p) => p.id === TABLE_TEXT_PROFILE_ID)
+      if (tableText) return tableText
+    }
+    return (
+      profiles.find(
+        (p) => p.targetType === 'paragraph' && p.id !== TABLE_TEXT_PROFILE_ID,
+      ) || profiles.find((p) => p.targetType === 'paragraph')
     )
   }
   return profiles.find((p) => p.targetType === descriptor.targetType)
