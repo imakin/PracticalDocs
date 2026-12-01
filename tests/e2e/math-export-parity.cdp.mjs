@@ -72,15 +72,9 @@ const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: t
 await call('Runtime.enable', {}, sessionId)
 await call('Page.enable', {}, sessionId)
 
-// The window itself is made big enough for the ribbon, rather than the rendering being overridden.
-// A device metrics override makes the page lay out for a viewport the window does not have, and a
-// control measured at an x the window cannot show is a control no dispatched click can reach.
-const { windowId } = await call('Browser.getWindowForTarget', { targetId }).catch(() => ({}))
-if (windowId !== undefined) {
-  await call('Browser.setWindowBounds', {
-    windowId, bounds: { windowState: 'normal', left: 0, top: 0, width: 1680, height: 1050 },
-  }).catch(() => {})
-}
+// The viewport is pinned, not the window resized: the window may be the writer's own, and a
+// verdict must not depend on how wide a window was left. Dispatched clicks use this viewport too.
+await call('Emulation.setDeviceMetricsOverride', { width: 1680, height: 1050, deviceScaleFactor: 1, mobile: false }, sessionId)
 
 const PERSISTED_KEYS = [
   'practicaldocs:default:document',

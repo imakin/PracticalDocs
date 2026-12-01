@@ -1,3 +1,9 @@
+### No Test Resizes The Browser Window
+
+- `Asked For By The Writer`, as P0: ten tests made the whole browser window 1680x1050 at the top left with `Browser.setWindowBounds` and never put it back. In the writer's browser that is their own window, un-maximised and moved.
+- `Fixed`: each pins a 1680x1050 viewport for its own tab instead (`Emulation.setDeviceMetricsOverride`), the way the writer's rule asks every test to; dispatched clicks use that viewport too.
+- `Checked`: the window was 1600x1000 at 10,10 before and after all 37 P0-changed tests; the old `markdown-code` moved it to 1680x1050 at 0,0 and left it there, the changed one leaves it as it found it. All ten pass.
+
 ### No Browser Test Can Reach A Real Server
 
 - `Asked For By The Writer`, as P0: thirty-four browser tests pinned no Server API URL, so an autosave five minutes after their first edit, or any save, went to whatever server the browser held - the editor's default is a `localhost` address that may be the writer's own.
