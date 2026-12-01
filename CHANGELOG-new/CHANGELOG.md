@@ -1,3 +1,14 @@
+### Unit Tests For The Storage Server's Document Folders
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: `storage-server/documents.js` writes, reads and deletes the writer's documents and had no test of its own.
+- `Test script`: `tests/unit/storage-documents.test.mjs`, 12 tests, each in a folder of its own under the system's temporary folder, removed after it; never `storage-server/data`. It covers the folder a save writes, what `settings.json` keeps, `checksums.txt` naming every file but itself with its sha256 as `sha256sum -c` reads it, the checksum read on opening following `document.html` on disk, a folder with no settings, a picture whose bytes did not change left alone, a picture named without its bytes kept or reported missing, pictures the save does not name deleted, safe picture names, no picture written or read outside its own `assets` folder, removing only document folders, and the list newest first.
+- `Checked`: 12 of 12. Eight breaks made on purpose in a copy of the module were each caught: every picture rewritten on every save, unnamed pictures kept, a picture name keeping its path, `markdownStyles` dropped (2 fail), `checksums.txt` listing itself, a missing picture not reported, the list taking any folder, a folder that is not a document removed.
+- `Found`: a save whose list of pictures is incomplete deletes the pictures it left out; the folder keeps exactly what the list names. The test records this as the behaviour; whether it is wanted is the writer's call.
+
+  ```bash
+  node --test tests/unit/storage-documents.test.mjs
+  ```
+
 ### Unit Tests For The Save To The Server
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: `src/utils/save-to-server.js` had no test of its own, though every save goes through it.
