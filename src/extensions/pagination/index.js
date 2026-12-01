@@ -939,6 +939,70 @@ const positionAtLineStart = (view, line) =>
   outsideAnyColumns(view, positionAtLineStartInside(view, line))
 
 /**
+ * A table row moves to the next sheet whole.
+ *
+ * Anchored inside a cell, a spacer pushes only that cell's content: the row grows across the foot of
+ * the sheet, the sheet's bottom margin and the gap, its short cells - centred vertically - float in the
+ * middle of it, and the page number drawn in that margin lands inside the table. Measured on a three
+ * column table at the foot of an A4 sheet: a 217px spacer in the long cell of row 2, the row 371px
+ * tall across the boundary, and folio "1" inside it. Print does not do that: `editor.less` sets
+ * `tr { page-break-inside: avoid }`, so the PDF moved the row whole while the screen cut it.
+ *
+ * So the break is anchored before the row - before the whole table when it is the table's first row -
+ * and sized from the row's top rather than from the line that overflowed, so the row starts at the
+ * top of the next column. Before a later row the spacer sits between two rows; the browser gives it a
+ * row of its own with no cells, so the table ends at the foot of one sheet and goes on at the top of
+ * the next, as in print.
+ *
+ * Not when the row is taller than a column, which cannot move whole and is broken inside a cell as
+ * before; and not when it already starts at the top of a column, where moving it would only open an
+ * empty sheet. The outermost row counts: a table inside a cell moves with the row that holds it.
+ *
+ * `line.top - line.base` is how far the predictions of this batch have moved the line, and the row
+ * above it moved with it: a break inside a table ends a batch, so no earlier break of this batch lies
+ * between the row's top and the line.
+ */
+const wholeTableRow = (view, pos, line, layout, originTop) => {
+  if (typeof pos !== 'number') {
+    return null
+  }
+  try {
+    const $pos = view.state.doc.resolve(pos)
+    let rowDepth = 0
+    for (let depth = 1; depth <= $pos.depth; depth += 1) {
+      if ($pos.node(depth).type.name === 'tableRow') {
+        rowDepth = depth
+        break
+      }
+    }
+    if (!rowDepth) {
+      return null
+    }
+    const tableDepth = rowDepth - 1
+    const rowPos = $pos.before(rowDepth)
+    const anchor = $pos.index(tableDepth) === 0 ? $pos.before(tableDepth) : rowPos
+    const rowDom = view.nodeDOM(rowPos)
+    const anchorDom = view.nodeDOM(anchor)
+    if (!(rowDom instanceof Element) || !(anchorDom instanceof Element)) {
+      return null
+    }
+    const top =
+      anchorDom.getBoundingClientRect().top - originTop + (line.top - line.base)
+    const sheet = layout.sheetAt(top)
+    if (top <= layout.columnTop(sheet) + TOLERANCE) {
+      return null
+    }
+    const room = layout.columnBottom(sheet + 1) - layout.columnTop(sheet + 1)
+    if (rowDom.getBoundingClientRect().height > room) {
+      return null
+    }
+    return { pos: anchor, top }
+  } catch {
+    return null
+  }
+}
+
+/**
  * The position just before a formula, for a line that begins with one.
  *
  * A formula is one atom in the document; the text KaTeX draws inside it has no position of its own.
@@ -1670,6 +1734,11 @@ class PaginationDriver {
                     '',
                 ).slice(0, 30),
               })
+              const row = wholeTableRow(this.view, at, candidate, layout, originTop)
+              if (row && row.pos > lastPos) {
+                chosen = { top: row.top, base: candidate.base, pos: row.pos }
+                break
+              }
               if (at !== null && at > lastPos) {
                 chosen = { top: candidate.top, base: candidate.base, pos: at }
                 break

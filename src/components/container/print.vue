@@ -130,6 +130,86 @@ const sheetGeometry = () => {
   }
 }
 
+/**
+ * A page break between two rows of a table, kept between those rows on its way to the export.
+ *
+ * The engine moves a table row that reaches the foot of a sheet to the next sheet whole, with its
+ * spacer between that row and the one above it - in the table's body, where the browser gives it a
+ * row of its own. The export takes the page as HTML and parses it again, and the HTML parser moves
+ * anything that is not a row out of a table body, to just before the table ("foster parenting"). The
+ * spacer then stood before the whole table, and the PDF moved the whole table to the next page:
+ * measured, a table whose first two rows were drawn on sheet 1 was printed entirely on page 2.
+ *
+ * So the page is copied rather than serialised directly, and in the copy such a spacer is put in a
+ * row of its own, which the parser leaves where it is. `splitTablesAtSpacers` takes it from there, or
+ * `convertSpacersToMarginBands` removes it with the spacers. The live page is not touched.
+ */
+const SPACER_ROW = 'pdoc-page-spacer-row'
+const TABLE_SECTIONS = ['TBODY', 'THEAD', 'TFOOT']
+
+const pageHtmlWithTableSpacersInPlace = (page) => {
+  const copy = page.cloneNode(true)
+  for (const spacer of copy.querySelectorAll('.pdoc-page-spacer')) {
+    if (!TABLE_SECTIONS.includes(spacer.parentElement?.tagName)) {
+      continue
+    }
+    const row = document.createElement('tr')
+    row.className = SPACER_ROW
+    const cell = row.appendChild(document.createElement('td'))
+    spacer.replaceWith(row)
+    cell.appendChild(spacer)
+  }
+  return copy.outerHTML
+}
+
+/**
+ * Where a page break falls between two rows of a table, the export prints two tables.
+ *
+ * A band between two blocks ends its page reliably, so the table is cut in two at the spacer's row:
+ * the rows after it go into a second table with the same columns, and the spacer goes between the two
+ * tables, where it becomes bands like any other. The second table is a copy of the first without its
+ * identity - no id, no reference id - and it counts nothing, so a numbered table profile is not
+ * counted twice.
+ */
+const splitTablesAtSpacers = (root) => {
+  for (const row of root.querySelectorAll(`tr.${SPACER_ROW}`)) {
+    const spacer = row.querySelector('.pdoc-page-spacer')
+    const body = row.parentElement
+    const table = body?.parentElement
+    if (!spacer || table?.tagName !== 'TABLE') {
+      row.remove()
+      continue
+    }
+    const wrapper = table.parentElement?.classList.contains('tableWrapper')
+      ? table.parentElement
+      : table
+    const tail = table.cloneNode(false)
+    tail.removeAttribute('id')
+    tail.removeAttribute('data-reference-id')
+    tail.style.counterIncrement = 'none'
+    for (const columns of table.querySelectorAll(':scope > colgroup')) {
+      tail.appendChild(columns.cloneNode(true))
+    }
+    const tailBody = body.cloneNode(false)
+    tail.appendChild(tailBody)
+    while (row.nextSibling) {
+      tailBody.appendChild(row.nextSibling)
+    }
+    while (body.nextSibling) {
+      tail.appendChild(body.nextSibling)
+    }
+    row.remove()
+    let tailOuter = tail
+    if (wrapper !== table) {
+      tailOuter = wrapper.cloneNode(false)
+      tailOuter.removeAttribute('id')
+      tailOuter.appendChild(tail)
+    }
+    wrapper.after(spacer)
+    spacer.after(tailOuter)
+  }
+}
+
 const convertSpacersToMarginBands = (root, numbersBySheet) => {
   // Per sheet, because a section can be drawn on different paper: the band closing sheet n is that
   // sheet's bottom margin plus whatever is left over, and the band opening sheet n+1 is sheet n+1's
@@ -156,6 +236,11 @@ const convertSpacersToMarginBands = (root, numbersBySheet) => {
     // turned a 10-sheet document into a 14-page export.
     for (const spacer of root.querySelectorAll('.pdoc-page-spacer')) {
       spacer.remove()
+    }
+    // The rows that carried a spacer between two table rows, emptied now; Chrome keeps the table's
+    // rows whole by itself here.
+    for (const row of root.querySelectorAll(`tr.${SPACER_ROW}`)) {
+      row.remove()
     }
     return
   }
@@ -198,6 +283,7 @@ const convertSpacersToMarginBands = (root, numbersBySheet) => {
     brk.style.pageBreakBefore = 'auto'
   }
 
+  splitTablesAtSpacers(root)
   const spacers = [...root.querySelectorAll('.pdoc-page-spacer')]
   spacers.forEach((spacerSpan, index) => {
     const screenHeight = Number.parseFloat(spacerSpan.style.height) || 0
@@ -439,7 +525,9 @@ const withPinnedFormulas = (root, read) => {
 
 const getContentHtml = () => {
   const page = document.querySelector(`${container} .pdoc-page-content`)
-  const originalContent = withPinnedFormulas(page, () => page?.outerHTML || '')
+  const originalContent = withPinnedFormulas(page, () =>
+    page ? pageHtmlWithTableSpacersInPlace(page) : '',
+  )
   return prepareEchartsForPrint(stripScreenPagination(originalContent))
 }
 // 因echart依赖于组件动态展示，打印时效果无法通过html实现，所以通过转成图片方式解决

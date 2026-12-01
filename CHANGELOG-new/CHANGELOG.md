@@ -1,3 +1,13 @@
+### A Table Row Moves To The Next Page Whole, And The Page Number Stays Out Of The Table
+
+- `Found By The README Session, Fixed`: a table row that reached the foot of a sheet was cut on screen. The engine broke inside the row's longest cell, so only that cell's text moved: the row stretched across the bottom margin and the gap, its short cells floated across the boundary, and the page number drawn in that margin sat inside the table. Print kept the row whole (`tr { page-break-inside: avoid }`). The break now goes before the row - before the whole table when it is the first row - so the row starts the next sheet's column and the margin it left holds only the page number. A row taller than a column still breaks inside, as before. `src/extensions/pagination/index.js`.
+- `The PDF`: the export takes the page as HTML and parses it again, and the parser moves anything between two table rows out to before the table, so the PDF printed the whole table on the next page. The export now prints two tables where the page breaks, with the same columns; the second takes no id and counts nothing. A document without page numbers exports as before. `src/components/container/print.vue`.
+- `Test script`: `tests/e2e/table-row-at-sheet-foot.cdp.mjs` types its own document, inserts the table with the Table tab, turns the page numbers on with the Page tab, and types lines above the table until, by the heights it measured, the third row and then the first reach the foot of the sheet. It checks every row against the margin guides of each sheet, the page numbers against the cells, and the exported PDF page by page. Before the fix 15 of its 37 checks failed; after it, all 37 pass. Needs poppler's `pdftotext` and `pdfinfo`. Screenshot `tests/screenshots/table-row-at-sheet-foot-row.png`.
+
+  ```bash
+  npm run test:e2e:table-row-at-sheet-foot
+  ```
+
 ### A Page Break At The End Draws The Page It Opens At Once
 
 - `Found By The README Session, Fixed`: after a page break at the end of the document, the line after it - and a new Markdown Block put there - hung below the last sheet on the grey until something with text was written after the break. The engine counted the sheets to draw from the last line of text it measured, and an empty line or a Markdown Block whose source is still empty has none, although the break had been placed and the caret stood at the top of the next column. The count now takes in every sheet a page break opened. The PDF already started that page, so the screen now shows what is printed. `src/extensions/pagination/index.js`.
