@@ -955,16 +955,37 @@ export const DocumentReferences = Extension.create({
               const markKey = marks
                 .map((m) => m.type.name + JSON.stringify(m.attrs))
                 .join('-')
+              const hasNewline = displayLabel.includes('\n')
+              /**
+               * A label with a line break, such as `BAB I` above a chapter's title, is drawn as a
+               * block on its own line, as the stored file draws it - except while the block is
+               * empty.
+               *
+               * An element nobody can edit, drawn as a block, with nothing after it on the line but
+               * the caret, is a place Chrome will not type into: it moves the caret into the next
+               * block first. So typing into an empty chapter heading - `#` and a space, or the
+               * Title 1 card on an empty line - put the words in the paragraph below it, and the
+               * heading stayed empty. A label without a line break is inline and never had this,
+               * which is why `##` worked.
+               *
+               * While the block is empty the label is drawn inline instead, ending in a line break,
+               * which leaves the caret on the next line exactly where the block would. Measured
+               * against the block: the same height and the same place for the label, centred, left
+               * or right aligned and with a first-line indent. An empty block has no text, so no
+               * mark can give its label another font, the one case where the two would differ.
+               * Once it holds text the label is a block again, since the text after it gives the
+               * caret its place; the key below tells the two apart, so the label is drawn anew.
+               */
+              const drawnAsBlock = hasNewline && node.content.size > 0
 
               decorations.push(
                 Decoration.widget(
                   pos + 1,
                   () => {
                     const number = document.createElement('span')
-                    const hasNewline = displayLabel.includes('\n')
                     const lines = displayLabel.split('\n')
 
-                    if (hasNewline) {
+                    if (drawnAsBlock) {
                       number.className =
                         'pdoc-heading-number pdoc-heading-number-block'
                       number.style.display = 'block'
@@ -973,6 +994,11 @@ export const DocumentReferences = Extension.create({
                       number.style.lineHeight = 'inherit'
                     } else {
                       number.className = 'pdoc-heading-number'
+                      if (hasNewline) {
+                        // The gap an inline number keeps from its text would land on the caret's
+                        // line, after the closing line break.
+                        number.style.marginRight = '0'
+                      }
                     }
 
                     number.contentEditable = 'false'
@@ -991,6 +1017,12 @@ export const DocumentReferences = Extension.create({
                           number.appendChild(lineSpan)
                         }
                       })
+                      // Drawn inline, the label must end the line itself, as a block does: a
+                      // template whose last line is not empty would otherwise have the caret
+                      // continue on it.
+                      if (!drawnAsBlock && lines[lines.length - 1]) {
+                        number.appendChild(document.createElement('br'))
+                      }
                     }
 
                     for (const mark of marks) {
@@ -1019,7 +1051,7 @@ export const DocumentReferences = Extension.create({
                     return number
                   },
                   {
-                    key: `heading-number-${node.attrs.referenceId}-${node.attrs.numberingProfileId || ''}-${displayLabel}-${markKey}`,
+                    key: `heading-number-${node.attrs.referenceId}-${node.attrs.numberingProfileId || ''}-${displayLabel}-${markKey}-${drawnAsBlock ? 'block' : 'inline'}`,
                     side: -1,
                   },
                 ),

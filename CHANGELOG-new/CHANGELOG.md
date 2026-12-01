@@ -1,3 +1,14 @@
+### Words Typed Into An Empty Chapter Heading Land In It
+
+- `Found, Fixed When The Writer Asked`: typing `#` and a space made an empty level 1 heading, and the words typed next went into the paragraph below it; the heading stayed empty. `##` worked. The shortcut was not the cause: an empty line made a heading with the Title 1 card did the same. A level 1 heading's number, `BAB I` on a line of its own, is drawn as a block nobody can edit, and in an empty heading nothing followed that block on its line but the caret - a place Chrome will not type into, so it moved the caret into the next block first. `src/extensions/document-references/index.js`.
+- `What The Writer Sees`: the words go into the heading, whether it was made with `#` and a space or with the Title 1 card.
+- `Not Changed`: how a heading looks. While a heading is empty its number is drawn inline, ending in a line break, and measured against the block it stands in the same place at the same height - centred, left or right aligned, with a first-line indent. Once the heading holds text the number is a block again, exactly as before.
+- `Test script`: `tests/e2e/empty-heading-typing.cdp.mjs` types `#`, a space and a title, makes a heading with the Title 1 card on an empty line and types, types `##` and a title, and compares a heading typed into its empty self with one made from a line already holding the same words. While it runs, the first Server API URL is an address under `.invalid` and the second is taken away; both are put back at the end. Before the fix 6 of its 9 checks failed; after, all 9 pass.
+
+  ```bash
+  npm run test:e2e:empty-heading-typing
+  ```
+
 ### A Markdown Shortcut Works When Ended With Enter
 
 - `Found, Fixed When The Writer Asked`: typing ```` ```cpp ```` and pressing Enter left a paragraph reading "```cpp" instead of making a code block, and the same was true of `~~~`, `#`, `##`, `-`, `*`, `+`, `1.`, `>` and `[ ]` followed by Enter; followed by a space, every one of them worked. Tiptap runs these shortcuts on Enter as well, but the columns extension's keymap is the editor's Enter everywhere, not only in columns, and it stands ahead of the plugins that hold them, so it split the line before any shortcut was asked. Enter now offers itself to the shortcuts first and splits the line as before when none of them applies. `src/extensions/columns/keymap.js`.
