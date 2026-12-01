@@ -137,7 +137,8 @@
     "test:e2e:table-text-profile": "node tests/e2e/table-text-profile.cdp.mjs",
     "test:unit": "node --test tests/unit/",
     "test:stack": "node tests/stack.mjs",
-    "test:e2e:harness-self-check": "node tests/e2e/harness-self-check.cdp.mjs"
+    "test:e2e:harness-self-check": "node tests/e2e/harness-self-check.cdp.mjs",
+    "test:unit:save-to-server": "node --test tests/unit/save-to-server.test.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

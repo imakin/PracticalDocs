@@ -1,3 +1,13 @@
+### Unit Tests For The Save To The Server
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: `src/utils/save-to-server.js` had no test of its own, though every save goes through it.
+- `Test script`: `tests/unit/save-to-server.test.mjs`, 16 tests of the module as it is, loaded unchanged (its `@/` imports are mapped to `src/` for Node). `fetch` and `localStorage` are stand-ins, so nothing reaches any server, the editor's `localhost` default included. It covers the file name a title is stored under, the request one save posts (name, title, page settings, profiles, the document's own stylesheet), the title's fallbacks, the default address, the copy every save keeps in the browser, Google Drive refused, two servers written with one message naming both, the same address given twice saved to once, the message when either server fails, a failed save naming its address, images the server could not store, a server that answers `success: false`, a server too old to send a checksum, and a picture that exists only in the tab refused before anything is sent.
+- `Checked`: 16 of 16. Seven breaks made on purpose in a copy of the module were each caught: the second server ignored (3 fail), no suffix trimmed from the title (2), nothing kept in the browser (1), a failed second server counted as success (2), the stylesheet left out (1), the default address changed (1), a picture of the tab not refused (1).
+
+  ```bash
+  node --test tests/unit/save-to-server.test.mjs
+  ```
+
 ### cell-borders And column-divider Pin Their Viewport
 
 - `Found By The Test Track`: neither pinned its viewport, so each failed in a small window: at 800x600 the floating contents covered the table `cell-borders` drags across, and the entry `column-divider` clicks was out of reach. STATE.md listed both as flaky.
