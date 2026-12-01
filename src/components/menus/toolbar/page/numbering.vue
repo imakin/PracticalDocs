@@ -275,6 +275,11 @@ const onSectionModeChange = (value) => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* TDesign gives every popup's content word-break: break-all, and the panel inherited it: its help
+     text broke inside words, "pag" at the end of one line and "es" at the head of the next. These are
+     sentences, so they break between words; a token too long for the line still breaks. */
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 .pdoc-page-number-field {
   display: flex;

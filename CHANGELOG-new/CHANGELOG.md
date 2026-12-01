@@ -1,3 +1,13 @@
+### The Page Numbers Panel Breaks Its Sentences Between Words
+
+- `Found, Then Fixed When Asked`: the help text in Page > Page Numbers broke inside words - "pag" at the end of one line and "es" at the head of the next, "th" and "eir", "ot" and "her", "a" and "nd". TDesign gives every popup's content `word-break: break-all`, and the panel inherited it. The panel now sets `word-break: normal` and `overflow-wrap: break-word`, the same pair the page geometry menus' note already uses, so its sentences break between words and a token too long for the line still breaks. `src/components/menus/toolbar/page/numbering.vue`.
+- `Not Changed`: every other popup still inherits TDesign's `break-all`; only the Page Numbers panel changed. The selects of a page break's section are wider than the panel's own width rule intends - "Change numerals to" ends 2px past the panel's edge - because that rule targets `.t-select` and this editor's components are `.pdoc-select`. It is the same before and after this change.
+- `Test script`: `tests/e2e/page-number-panel-wrap.cdp.mjs` types two short pages divided by a page break and opens the panel from the Page tab with the mouse, once with no break selected and once with the break selected and Restart the count at open. It rebuilds every drawn line of the panel from its characters' boxes and checks that the panel is at its own width, that its sentences do wrap, that no line ends between two letters, and that no character is drawn outside the panel. Before the fix 2 of its 14 checks failed (`pag|es.`, `th|eir`, `ot|her`, `a|nd`, in both states); after, all 14 pass. Screenshots `tests/screenshots/page-number-panel-wrap.png` and `tests/screenshots/page-number-panel-wrap-section.png`.
+
+  ```bash
+  npm run test:e2e:page-number-panel-wrap
+  ```
+
 ### A Page Count That Starts At 0 Prints 0
 
 - `Found, Then Fixed When Asked`: the Page Numbers panel accepts 0 as a start value, for the document and for a page break that restarts the count, and the engine counted from it correctly - 0, 1, 2. But the numeral was written by `formatSingleNumber`, which read 0 as "no number" (`Number(num) || 1`) and wrote 1 in its place, so the first page and the second both printed 1, and a break restarting at 0 printed 1 where the page after it did too. The export reads the numbers the engine drew, so the PDF carried the same pair, and so did the contents and the floating contents; in roman numerals it was i, i, ii. Only something that is not a number at all falls back to 1 now. `src/utils/document-references.js`.

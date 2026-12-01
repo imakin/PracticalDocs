@@ -126,7 +126,8 @@
     "test:e2e:save-destination-radios": "node tests/e2e/save-destination-radios.cdp.mjs",
     "test:e2e:save-status-time-moves-on": "node tests/e2e/save-status-time-moves-on.cdp.mjs",
     "test:e2e:open-dialog-every-tab": "node tests/e2e/open-dialog-every-tab.cdp.mjs",
-    "test:e2e:page-number-start-zero": "node tests/e2e/page-number-start-zero.cdp.mjs"
+    "test:e2e:page-number-start-zero": "node tests/e2e/page-number-start-zero.cdp.mjs",
+    "test:e2e:page-number-panel-wrap": "node tests/e2e/page-number-panel-wrap.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
