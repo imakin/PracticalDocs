@@ -1,6 +1,7 @@
 import { Extension, mergeAttributes, Node } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { t } from '@/composables/i18n'
@@ -394,10 +395,10 @@ const collectTargetDescriptors = (doc) => {
   return descriptors
 }
 
-const createPlan = (doc, storage = {}) =>
+const createPlan = (doc, storage = {}, labels = getLabels()) =>
   buildReferencePlan(collectTargetDescriptors(doc), {
     createId: () => shortId(10),
-    labels: getLabels(),
+    labels,
     enabled: storage.numberingEnabled !== false,
     styles: storage.styles || {},
     templates: storage.templates || {},
@@ -572,7 +573,17 @@ const applyTargetUpdates = (tr, updates) => {
   return changed
 }
 
-const applyCrossReferenceUpdates = (tr, targets) => {
+/**
+ * Every cross-reference is brought up to date with the target it points at.
+ *
+ * The labels are looked up once for the whole document. They were looked up once per reference, four
+ * translations each: on the writer's thesis, 117 references, about 470 translations for every
+ * character typed - 360 ms of the 1.8 s a keystroke cost with the CPU slowed four times.
+ *
+ * The targets the references point at are kept in `storage.referencedTargets`, so that a keystroke
+ * can tell whether the block it changed is shown inside a reference (`plainTextOnly`).
+ */
+const applyCrossReferenceUpdates = (tr, targets, labels = getLabels(), storage = null) => {
   const targetMap = new Map(targets.map((target) => [target.targetId, target]))
   const references = []
   tr.doc.descendants((node, pos) => {
@@ -580,6 +591,12 @@ const applyCrossReferenceUpdates = (tr, targets) => {
       references.push({ node, pos })
     }
   })
+  if (storage) {
+    storage.referencedTargets = new Set(
+      references.map(({ node }) => node.attrs.targetId).filter(Boolean),
+    )
+    storage.referencedLabels = JSON.stringify(labels)
+  }
 
   let changed = false
   for (const { node, pos } of references) {
@@ -590,7 +607,7 @@ const applyCrossReferenceUpdates = (tr, targets) => {
       targetType: target?.targetType || node.attrs.targetType || '',
       targetNumber: target?.number || '',
       targetText: target?.title || '',
-      referenceText: getCrossReferenceText(target, displayMode, getLabels()),
+      referenceText: getCrossReferenceText(target, displayMode, labels),
       missing: !target,
     }
     const shouldUpdate = Object.keys(nextAttrs).some((name) =>
@@ -604,11 +621,78 @@ const applyCrossReferenceUpdates = (tr, targets) => {
   return changed
 }
 
+const TEXT_TARGETS = new Set(['heading', 'paragraph'])
+
+// A template that writes the block's own words into its label makes every word typed a change of
+// label.
+const titleInTemplate = (template) => String(template ?? '').includes('{title}')
+
+// Font marks the sync takes off a block when they only repeat its profile (`clearProfileFontMarks`).
+const carriesFontMark = (node) =>
+  node.marks.some(
+    (mark) =>
+      mark.type.name === 'textStyle' && (mark.attrs.fontSize || mark.attrs.fontFamily),
+  )
+
+/**
+ * True when a transaction only typed or deleted words inside one heading or paragraph, in a way the
+ * sync cannot answer differently from the last time it ran.
+ *
+ * The sync walks the whole document - every heading, paragraph, figure, table and reference - and
+ * compares the numbering it works out with what each block carries. On the writer's thesis that was
+ * about 280 ms of the 1.8 s one character cost with the CPU slowed four times, and for a character
+ * typed into a sentence the answer is always the same, because nothing in it depends on the words of
+ * a block except in three places, each checked here:
+ *
+ * - a cross-reference shows its target's words, so a block some reference points at is not plain
+ *   text (`storage.referencedTargets`, recorded by every sync, with the labels it used);
+ * - a label template with `{title}` puts the block's words into its label;
+ * - typed text carrying a font mark may be text the sync would strip of a font its profile repeats.
+ *
+ * Everything else that changes a number - a block added, removed, split, joined, restyled, a
+ * reference inserted or deleted, a mark - is a step of another kind or crosses a block's edge, and
+ * the sync runs for it as it always did.
+ */
+const plainTextOnly = (transaction, storage) => {
+  const referenced = storage.referencedTargets
+  if (!referenced) return false
+  // The words a reference shows for "missing", "Figure" and the rest follow the language; after the
+  // language changed, the next keystroke brings every reference up to date, as it always did.
+  if (storage.referencedLabels !== JSON.stringify(getLabels())) return false
+  const templates = [
+    ...(storage.profiles || []).map((profile) => profile?.template),
+    ...Object.values(storage.templates || {}),
+  ]
+  if (templates.some(titleInTemplate)) return false
+  return transaction.steps.every((step, index) => {
+    if (!(step instanceof ReplaceStep) || step.structure) return false
+    const { slice } = step
+    if (slice.openStart !== 0 || slice.openEnd !== 0) return false
+    let words = true
+    slice.content.forEach((node) => {
+      if (!node.isText || carriesFontMark(node)) words = false
+    })
+    if (!words) return false
+    const doc = transaction.docs[index]
+    const $from = doc.resolve(step.from)
+    const $to = doc.resolve(step.to)
+    const block = $from.parent
+    if (block !== $to.parent || !TEXT_TARGETS.has(block.type.name)) return false
+    block.content.cut($from.parentOffset, $to.parentOffset).forEach((node) => {
+      if (!node.isText) words = false
+    })
+    if (!words) return false
+    if (titleInTemplate(block.attrs.numberTemplate)) return false
+    return !referenced.has(block.attrs.referenceId)
+  })
+}
+
 const createSyncTransaction = (state, storage) => {
   const { tr } = state
-  const { targets, updates } = createPlan(state.doc, storage)
+  const labels = getLabels()
+  const { targets, updates } = createPlan(state.doc, storage, labels)
   const targetsChanged = applyTargetUpdates(tr, updates)
-  const referencesChanged = applyCrossReferenceUpdates(tr, targets)
+  const referencesChanged = applyCrossReferenceUpdates(tr, targets, labels, storage)
   storage.targets = targets
   if (!targetsChanged && !referencesChanged) {
     return null
@@ -959,7 +1043,11 @@ export const DocumentReferences = Extension.create({
           if (transactions.some((tr) => tr.getMeta(SYNC_META))) {
             return null
           }
-          if (!transactions.some((transaction) => transaction.docChanged)) {
+          const changes = transactions.filter((transaction) => transaction.docChanged)
+          if (changes.length === 0) {
+            return null
+          }
+          if (changes.every((transaction) => plainTextOnly(transaction, this.storage))) {
             return null
           }
           return createSyncTransaction(newState, this.storage)
@@ -1353,9 +1441,10 @@ export const DocumentReferences = Extension.create({
             }
           }
 
-          const { targets, updates } = createPlan(tr.doc, this.storage)
+          const labels = getLabels()
+          const { targets, updates } = createPlan(tr.doc, this.storage, labels)
           applyTargetUpdates(tr, updates)
-          applyCrossReferenceUpdates(tr, targets)
+          applyCrossReferenceUpdates(tr, targets, labels, this.storage)
           this.storage.targets = targets
           tr.setMeta(SYNC_META, true)
           tr.setMeta('addToHistory', false)
