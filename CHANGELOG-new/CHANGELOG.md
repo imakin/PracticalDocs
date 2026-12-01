@@ -1,3 +1,14 @@
+### Code In A Markdown Block Ends With Its Last Line
+
+- `Found, Fixed When The Writer Asked`: markdown-it ends the content of every code block - fenced or indented - with a newline, and the code block kept it, so every code block in a Markdown Block was drawn with an empty line below its last line of code that the writer never typed. Only that one newline is dropped now, where the markdown is rendered. `src/utils/markdown.js`.
+- `What The Writer Sees`: a code block in a Markdown Block ends with its last line of code. An empty line typed before the closing fence is the writer's and stays. Render Markdown, which uses the same renderer, makes its code blocks the same way.
+- `Not Changed`: the source, which stays character for character as typed (adr/0012). A document saved before this has its Markdown Blocks drawn again from their source when it is opened, as any stale render is.
+- `Test script`: `tests/e2e/markdown-code-last-line.cdp.mjs` writes a fence, an indented block and a fence ending in an empty line into a Markdown Block's source, and reads the drawn code and how far below its last line the block goes; then it reads the source back. While it runs, the first Server API URL is an address under `.invalid` and the second is taken away; both are put back at the end. Before the fix 6 of its 8 checks failed; after, all 8 pass.
+
+  ```bash
+  npm run test:e2e:markdown-code-last-line
+  ```
+
 ### A Fence Takes A Language Name The Way It Is Usually Written
 
 - `Found, Fixed When The Writer Asked`: the fence shortcut took only lower-case letters after the backticks, so ```` ```c++ ````, ```` ```C ````, ```` ```C# ```` and ```` ```python3 ```` followed by a space made no code block at all, and a name it did take was stored as typed - ```` ```js ```` made a block whose language picker showed `js`, a name its list does not have. `src/extensions/code-block/index.js`, `src/extensions/code-block/language-name.js`.

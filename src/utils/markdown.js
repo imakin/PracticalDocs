@@ -215,5 +215,30 @@ markdown.renderer.rules.cross_reference = (tokens, index) => {
 markdown.renderer.rules.math_block = (tokens, index) =>
   `<div data-type="block-math" data-latex="${escapeAttribute(tokens[index].content)}"></div>`
 
+/**
+ * A code block's content without the newline markdown-it ends it with.
+ *
+ * markdown-it closes the content of every code block, fenced or indented, with a newline - the one
+ * before the closing fence - and renders it into the `code` element. The code block node keeps every
+ * character of its text, so each code block in a markdown block was drawn with one empty line below
+ * its last line of code, a line the writer never typed. Only that one newline goes: an empty line the
+ * writer left before the closing fence is theirs, and stays.
+ *
+ * The source is not touched, and must not be (ADR 0012): this changes what is drawn from it, nothing
+ * else. The token is put back as it was once the block is rendered.
+ */
+const withoutClosingNewline = (rule) => (tokens, index, options, env, self) => {
+  const token = tokens[index]
+  const { content } = token
+  token.content = content.endsWith('\n') ? content.slice(0, -1) : content
+  try {
+    return rule(tokens, index, options, env, self)
+  } finally {
+    token.content = content
+  }
+}
+markdown.renderer.rules.fence = withoutClosingNewline(markdown.renderer.rules.fence)
+markdown.renderer.rules.code_block = withoutClosingNewline(markdown.renderer.rules.code_block)
+
 export const renderMarkdown = (content) =>
   markdown.render(String(content || ''))
