@@ -28,10 +28,33 @@ const insideMarkdownBlock = ({ getPos, view, editor }) => {
 
 const customCodeBlock = CodeBlock.extend({
   addAttributes() {
+    const parent = this.parent?.() ?? {}
     return {
-      ...this.parent?.(),
+      ...parent,
+      /**
+       * The language, read from either of the two places HTML keeps it.
+       *
+       * The files this editor saves carry it twice, `<pre language="cpp">` and
+       * `<code class="language-cpp">`, and the `pre` attribute is the one documents have always been
+       * opened by, so it is read first and every saved document opens with the language it had.
+       *
+       * Everything else in the world writes only the class: markdown-it's fences, which become the
+       * rendered half of a markdown block, code copied from a web page, a `document.html` written by
+       * hand or by another tool. Reading that is the upstream attribute's `parseHTML`, which this
+       * definition once replaced with nothing but a default - so all of them arrived as `plaintext`,
+       * without highlighting.
+       *
+       * `rendered` stays on, against upstream's `false`, so a save still writes the `pre` attribute
+       * and the stored markup is what it has always been.
+       */
       language: {
+        ...parent.language,
         default: 'plaintext',
+        parseHTML: (element) =>
+          element.getAttribute('language') ||
+          parent.language?.parseHTML?.(element) ||
+          null,
+        rendered: true,
       },
       theme: {
         default: 'light',
