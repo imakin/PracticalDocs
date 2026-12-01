@@ -98,6 +98,9 @@ let bailing = false
 const bail = async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) }
 process.on('uncaughtException', bail)
 process.on('unhandledRejection', bail)
+// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
+process.on('SIGINT', () => finish(130))
+process.on('SIGTERM', () => finish(143))
 
 for (let i = 0; i < 150; i += 1) {
   if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break

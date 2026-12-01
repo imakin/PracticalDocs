@@ -1,3 +1,9 @@
+### Ctrl+C And Kills Close The Tab And Put The Settings Back
+
+- `Asked For By The Writer`, as P0: most of the older tests closed their tab and put the writer's settings back only when they ended by themselves. Stopped with Ctrl+C, or by the kill `timeout` sends, they left their tab open and the settings they had changed changed. Eight of them removed the writer's profiles for the whole run, so a stopped run lost them; and those eight put the profiles back without first stopping the still-running page from writing them again.
+- `Fixed`: Ctrl+C and the kill run each test's own ending, which closes its tab and puts the keys back. The eight freeze the keys before putting them back, like the other tests.
+- `Checked`: all 37 P0-changed tests pass, and none leaves a tab, a localStorage change or a stored document behind.
+
 ### No Test Resizes The Browser Window
 
 - `Asked For By The Writer`, as P0: ten tests made the whole browser window 1680x1050 at the top left with `Browser.setWindowBounds` and never put it back. In the writer's browser that is their own window, un-maximised and moved.

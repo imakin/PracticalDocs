@@ -97,10 +97,16 @@ const shoot = async (name) => {
 }
 const finish = async (code) => {
   if (persistedBefore) {
+    // Frozen before they are put back: the page keeps running and would write them again over the
+    // restore.
     await evaluate(`(() => {
+      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
+      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
+      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
+      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
       const saved = ${JSON.stringify(persistedBefore)}
       for (const [k, v] of Object.entries(saved)) {
-        if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v)
+        if (v === null) ri(k); else si(k, v)
       }
       return true
     })()`).catch(() => {})
@@ -120,6 +126,9 @@ const bail = async (e) => {
 }
 process.on('uncaughtException', bail)
 process.on('unhandledRejection', bail)
+// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
+process.on('SIGINT', () => finish(130))
+process.on('SIGTERM', () => finish(143))
 
 for (let i = 0; i < 150; i += 1) {
   if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break

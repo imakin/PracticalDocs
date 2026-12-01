@@ -132,6 +132,9 @@ process.on('uncaughtException', async (e) => {
   await finish(1)
 })
 process.on('unhandledRejection', async (e) => {
+// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
+process.on('SIGINT', () => finish(130))
+process.on('SIGTERM', () => finish(143))
   if (bailing) return
   bailing = true
   console.error('\nRESULT: FAILED -- unexpected error')
