@@ -122,7 +122,7 @@
             <div class="pdoc-save-target-container">
               <div class="pdoc-save-target-title">Save Destination:</div>
               <t-radio-group v-model="saveTarget" size="small" class="pdoc-save-target-group">
-                <t-radio value="practicaldocs-server">practicaldocs-server (Encrypted)</t-radio>
+                <t-radio value="practicaldocs-server">practicaldocs-server</t-radio>
                 <t-radio value="local-storage">Local Storage</t-radio>
                 <t-radio value="google-drive" disabled>Google Drive (Coming Soon)</t-radio>
               </t-radio-group>
