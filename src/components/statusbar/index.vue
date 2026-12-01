@@ -574,7 +574,18 @@ const autoWidth = (auto = true, padding = 50) => {
       `${container} .pdoc-zoomable-container`,
     )
     const pageEl = editorEl?.querySelector('.pdoc-zoomable-content')
-    const editorWidth = editorEl?.clientWidth || 0
+    // A page as wide as the area has the floating column beside it at the column's full width
+    // (`.pdoc-main-floating-room` in container/page.vue), so it is fitted to what is left then, not
+    // to the area as it is at this zoom.
+    const roomEl = document.querySelector(
+      `${container} .pdoc-main-floating-room`,
+    )
+    const roomToCome = roomEl
+      ? parseFloat(getComputedStyle(roomEl).maxWidth) - roomEl.offsetWidth
+      : 0
+    const editorWidth =
+      (editorEl?.clientWidth || 0) -
+      (Number.isFinite(roomToCome) ? Math.max(0, roomToCome) : 0)
     const pageWidth = pageEl?.clientWidth || 0
     page.value.zoomLevel = Math.floor(
       Number((editorWidth - padding * 2) / pageWidth) * 100,

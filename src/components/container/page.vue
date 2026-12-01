@@ -5,81 +5,90 @@
       @close="pageOptions.showToc = false"
     />
     <div
-      :class="`pdoc-zoomable-container pdoc-${pageOptions.layout}-container pdoc-scrollbar`"
+      class="pdoc-main-page-area"
+      :style="{
+        '--pdoc-page-zoom-width':
+          pageOptions.layout === 'page' ? pageZoomWidth : '100cqw',
+      }"
     >
       <div
-        class="pdoc-zoomable-content"
-        :style="{
-          width: pageZoomWidth,
-          height: pageZoomHeight,
-        }"
+        :class="`pdoc-zoomable-container pdoc-${pageOptions.layout}-container pdoc-scrollbar`"
       >
-        <t-watermark
-          class="pdoc-page-content"
+        <div
+          class="pdoc-zoomable-content"
           :style="{
-            '--pdoc-page-orientation': pageOptions.orientation,
-            '--pdoc-page-background': pageOptions.background,
-            '--pdoc-page-margin-top': pageOptions.margin?.top + 'cm',
-            '--pdoc-page-margin-bottom': pageOptions.margin?.bottom + 'cm',
-            '--pdoc-page-margin-left': pageOptions.margin?.left + 'cm',
-            '--pdoc-page-margin-right': pageOptions.margin?.right + 'cm',
-            '--pdoc-page-sheet-gap': sheetGap + 'px',
-            '--pdoc-page-width':
-              pageOptions.layout === 'page' ? canvasWidth + 'cm' : 'auto',
-            '--pdoc-page-height':
-              pageOptions.layout === 'page' ? pageSize.height + 'cm' : '100%',
-            '--pdoc-page-content-height':
-              pageOptions.layout === 'page'
-                ? `calc(${pageSize.height}cm - ${pageOptions.margin?.top || 0}cm - ${pageOptions.margin?.bottom || 0}cm)`
-                : 'auto',
-            width: pageOptions.layout === 'page' ? canvasWidth + 'cm' : '100%',
-            transform: `scale(${pageOptions.zoomLevel ? pageOptions.zoomLevel / 100 : 1})`,
+            width: pageZoomWidth,
+            height: pageZoomHeight,
           }"
-          :alpha="pageOptions.watermark.alpha"
-          v-bind="watermarkOptions"
-          :watermark-content="pageOptions.watermark"
         >
-          <div class="pdoc-page-node-header" contenteditable="false">
-            <div
-              class="pdoc-page-corner corner-tl"
-              style="width: var(--pdoc-page-margin-left)"
-            ></div>
+          <t-watermark
+            class="pdoc-page-content"
+            :style="{
+              '--pdoc-page-orientation': pageOptions.orientation,
+              '--pdoc-page-background': pageOptions.background,
+              '--pdoc-page-margin-top': pageOptions.margin?.top + 'cm',
+              '--pdoc-page-margin-bottom': pageOptions.margin?.bottom + 'cm',
+              '--pdoc-page-margin-left': pageOptions.margin?.left + 'cm',
+              '--pdoc-page-margin-right': pageOptions.margin?.right + 'cm',
+              '--pdoc-page-sheet-gap': sheetGap + 'px',
+              '--pdoc-page-width':
+                pageOptions.layout === 'page' ? canvasWidth + 'cm' : 'auto',
+              '--pdoc-page-height':
+                pageOptions.layout === 'page' ? pageSize.height + 'cm' : '100%',
+              '--pdoc-page-content-height':
+                pageOptions.layout === 'page'
+                  ? `calc(${pageSize.height}cm - ${pageOptions.margin?.top || 0}cm - ${pageOptions.margin?.bottom || 0}cm)`
+                  : 'auto',
+              width: pageOptions.layout === 'page' ? canvasWidth + 'cm' : '100%',
+              transform: `scale(${pageOptions.zoomLevel ? pageOptions.zoomLevel / 100 : 1})`,
+            }"
+            :alpha="pageOptions.watermark.alpha"
+            v-bind="watermarkOptions"
+            :watermark-content="pageOptions.watermark"
+          >
+            <div class="pdoc-page-node-header" contenteditable="false">
+              <div
+                class="pdoc-page-corner corner-tl"
+                style="width: var(--pdoc-page-margin-left)"
+              ></div>
 
-            <div class="pdoc-page-node-header-content"></div>
-            <div
-              class="pdoc-page-corner corner-tr"
-              style="width: var(--pdoc-page-margin-right)"
-            ></div>
-          </div>
-          <div class="pdoc-page-node-content">
-            <editor>
-              <template #bubble_menu="props">
-                <slot name="bubble_menu" v-bind="props" />
-              </template>
-            </editor>
-          </div>
-          <div class="pdoc-page-node-footer" contenteditable="false">
-            <div
-              class="pdoc-page-corner corner-bl"
-              style="width: var(--pdoc-page-margin-left)"
-            ></div>
-            <div class="pdoc-page-node-footer-content"></div>
-            <div
-              class="pdoc-page-corner corner-br"
-              style="width: var(--pdoc-page-margin-right)"
-            ></div>
-          </div>
-        </t-watermark>
+              <div class="pdoc-page-node-header-content"></div>
+              <div
+                class="pdoc-page-corner corner-tr"
+                style="width: var(--pdoc-page-margin-right)"
+              ></div>
+            </div>
+            <div class="pdoc-page-node-content">
+              <editor>
+                <template #bubble_menu="props">
+                  <slot name="bubble_menu" v-bind="props" />
+                </template>
+              </editor>
+            </div>
+            <div class="pdoc-page-node-footer" contenteditable="false">
+              <div
+                class="pdoc-page-corner corner-bl"
+                style="width: var(--pdoc-page-margin-left)"
+              ></div>
+              <div class="pdoc-page-node-footer-content"></div>
+              <div
+                class="pdoc-page-corner corner-br"
+                style="width: var(--pdoc-page-margin-right)"
+              ></div>
+            </div>
+          </t-watermark>
+        </div>
       </div>
-    </div>
-    <div class="pdoc-main-floating-actions">
-      <container-floating-contents />
-      <t-back-top
-        style="position: relative"
-        :container="`${container} .pdoc-zoomable-container`"
-        :visible-height="800"
-        size="small"
-      />
+      <div class="pdoc-main-floating-room"></div>
+      <div class="pdoc-main-floating-actions">
+        <container-floating-contents />
+        <t-back-top
+          style="position: relative"
+          :container="`${container} .pdoc-zoomable-container`"
+          :visible-height="800"
+          size="small"
+        />
+      </div>
     </div>
     <t-image-viewer
       :attach="container"
@@ -318,6 +327,7 @@ watch(
 
 .pdoc-zoomable-container {
   flex: 1;
+  min-width: 0;
   scroll-behavior: smooth;
   &.pdoc-page-container {
     padding: 20px 50px;
@@ -475,13 +485,86 @@ watch(
   flex-shrink: 1;
 }
 
+/*
+  The page area, and at its right the floating column: the floating contents, its toggle and the
+  back-to-top button. The column never lies over the page (the first principle: no chrome that eats
+  the page). Chosen by the writer on 2026-12-01 ("Kolom bila perlu"):
+  - where the grey beside the page is wide enough, the column floats in it, as it always did;
+  - where it is not, the page moves left inside the page area, as far as it must;
+  - once that is not enough, the column stands beside the page area, which gives up its width, and a
+    page too wide for what is left scrolls sideways under the page area's own edge, not under the
+    panel.
+
+  With R the column's width plus its inset, P the page's width at its zoom (in web layout all of this
+  box), A the width of this box, and the page centred between the page area's 50px side paddings and
+  beside its scrollbar, the page's right edge keeps that padding and scrollbar away from the column
+  once the page is moved left by half of
+
+    need = P + 2R + 100px + scrollbar - A
+
+  (nothing when need is negative). The page area does not scroll sideways while need is below R, so the
+  move is enough there and the page area's scrollbar stays at the window's edge. From need = R on, the
+  column takes all of R from the page area instead, and the move is no longer needed.
+
+  `100cqw` is A wherever it is read inside this box. The 100px are the page area's side paddings
+  (`.pdoc-page-container`); in preview they are 0, and the room is then larger than it must be, never
+  smaller.
+*/
+.pdoc-main-page-area {
+  // From the window's right edge to the column's right edge.
+  --pdoc-floating-inset: 25px;
+  --pdoc-floating-contents-width: 280px;
+  // The column is as wide as the widest thing in it: the panel while it is shown, else the buttons.
+  --pdoc-floating-width: var(--td-comp-size-xxl);
+  &:has(.pdoc-floating-contents-panel) {
+    --pdoc-floating-width: var(--pdoc-floating-contents-width);
+  }
+  --pdoc-floating-room: calc(
+    var(--pdoc-floating-width) + var(--pdoc-floating-inset)
+  );
+  --pdoc-floating-need: calc(
+    var(--pdoc-page-zoom-width) + 2 * var(--pdoc-floating-room) + 100px +
+      var(--pdoc-scrollbar-size) - 100cqw
+  );
+  // All of R or none of it: a column narrower than R would move the page area's scrollbar under the
+  // panel.
+  --pdoc-floating-column: clamp(
+    0px,
+    calc(
+      (var(--pdoc-floating-need) - var(--pdoc-floating-room) + 1px) * 10000
+    ),
+    var(--pdoc-floating-room)
+  );
+
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  position: relative;
+  // So that 100cqw is this box's width inside the page area as well.
+  container-type: inline-size;
+
+  .pdoc-zoomable-content {
+    position: relative;
+    // Escaped: Less would try to work out min() and max() itself.
+    left: ~'calc(-0.5 * max(0px, min(var(--pdoc-floating-need), var(--pdoc-floating-room)) - var(--pdoc-floating-column)))';
+  }
+}
+
+.pdoc-main-floating-room {
+  flex: 0 0 auto;
+  width: var(--pdoc-floating-column);
+  // R, for the status bar's "auto width", which fits a page to the area as it is beside all of R.
+  max-width: var(--pdoc-floating-room);
+}
+
 .pdoc-main-floating-actions {
   position: absolute;
   // Top as well as bottom, so the floating contents above the buttons has a height to shrink into in
-  // a short window. The box lies over the page, so it lets the pointer through; its children take it.
+  // a short window. The box can lie over the grey of the page area, so it lets the pointer through;
+  // its children take it.
   top: 25px;
   bottom: 25px;
-  right: 25px;
+  right: var(--pdoc-floating-inset);
   z-index: 200;
   display: flex;
   flex-direction: column;

@@ -2,8 +2,9 @@
   <!--
     Asked for by the writer: a small contents beside the page, above the back-to-top button, so a long
     document can be crossed without scrolling back to its table of contents. It floats over the
-    editor's own background, never inside a sheet, and the writer can hide it; whether it is shown is
-    remembered by the browser.
+    editor's own background, never over a sheet: where the grey beside the page is too narrow, the page
+    area makes room for it (page.vue). The writer can hide it; whether it is shown is remembered by the
+    browser.
   -->
   <div v-if="!page.preview?.enabled" class="pdoc-floating-contents">
     <div
@@ -237,7 +238,8 @@ const goToHeading = (entry) => {
 .pdoc-floating-contents-panel {
   pointer-events: auto;
   box-sizing: border-box;
-  width: 280px;
+  // Set beside the room the page area makes for it (`.pdoc-main-page-area` in page.vue).
+  width: var(--pdoc-floating-contents-width);
   max-height: 45vh;
   // Shrinks below that in a short window instead of running under the toolbar.
   flex: 0 1 auto;
