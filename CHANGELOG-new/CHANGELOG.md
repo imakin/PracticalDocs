@@ -1,3 +1,9 @@
+### pagination-geometry Measures Against The Sheets The Engine Drew
+
+- `Found By The Test Track`: the test placed sheet n at n times the page height plus the gap, read from the CSS variables. The engine positions its sheets itself, about half a pixel a sheet away from that, so on a long document a line 2.7 px inside its column was counted as in the margin band, and "changing the bottom margin repaginates" failed on a correct editor - the other red STATE.md listed as an older failure, which was not the solver giving up.
+- `Fixed`: every line is measured against the sheet the engine drew and the two guides it put at that sheet's column top and bottom.
+- `Checked` on a copy of `tesis4`: before, 13 of 14; after, 14 of 14, twice. With the engine's column made to ignore the bottom margin it fails four checks, 35 lines in the band.
+
 ### page-number-persistence Waits For The Page Numbers To Go
 
 - `Found By The Test Track`: the test turned the numbering off and looked 1.5 s later. The page numbers are drawn by the pagination engine, which waits 2 s after a change and then confirms its solve, so the check "numbering is off before the file is opened" failed on a correct editor - the red that STATE.md listed as an older failure.

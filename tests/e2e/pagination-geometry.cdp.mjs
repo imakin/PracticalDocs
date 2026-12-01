@@ -189,6 +189,26 @@ const check = (label, ok, detail) => {
 
 // ---------------------------------------------------------------------------
 console.log(`\nDocument under test: ${DOCUMENT}`)
+// Where each drawn sheet's text column is, read from the sheet the engine drew and the two guides it
+// put at the column's top and bottom (`renderSheets`, src/extensions/pagination/index.js). The test once
+// placed sheet n at n x (page height + gap) from the CSS variables. The engine positions its sheets
+// itself, about half a pixel a sheet away from that, so by sheet 12 of a real document a line 2.7 px
+// inside its column was counted as in the band (measured 2026-12-01). This reads the drawn positions
+// instead, in the page's own coordinates.
+const DRAWN_COLUMNS = `(() => [...document.querySelectorAll('.pdoc-page-content > .pdoc-page-sheet')].map((sheet) => {
+  const box = sheet.getBoundingClientRect()
+  const top = sheet.querySelector('.pdoc-page-sheet-guide.top')?.getBoundingClientRect()
+  const bottom = sheet.querySelector('.pdoc-page-sheet-guide.bottom')?.getBoundingClientRect()
+  return { top: box.top, bottom: box.bottom, colTop: top ? top.top : box.top, colBottom: bottom ? bottom.top : box.bottom }
+}))()`
+// The sheet a line lies on, and whether it is inside that sheet's column. A line on no sheet is in a gap.
+const PLACE_LINE = `(columns, top, bottom) => {
+  const index = columns.findIndex((c) => top >= c.top - 1 && top < c.bottom)
+  if (index < 0) return { sheet: null, inside: false }
+  const c = columns[index]
+  return { sheet: index + 1, inside: top >= c.colTop - 1 && bottom <= c.colBottom + 1, colTop: c.colTop, colBottom: c.colBottom }
+}`
+
 const geometry = await evaluate(`(() => {
   const pc = document.querySelector('.pdoc-page-content')
   const pm = document.querySelector('.ProseMirror')
@@ -220,15 +240,15 @@ const geometry = await evaluate(`(() => {
   lines.sort((a, b) => a.top - b.top)
 
   const stride = pageH + gap
+  const columns = ${DRAWN_COLUMNS}
+  const place = ${PLACE_LINE}
   const offenders = []
   for (const l of lines) {
-    const sheet = Math.floor(l.top / stride)
-    const colTop = sheet * stride + mTop
-    const colBottom = sheet * stride + pageH - mBot
     // allow a sub-pixel tolerance for rounding in line boxes
-    if (l.top < colTop - 1 || l.bottom > colBottom + 1) {
-      offenders.push({ sheet: sheet + 1, top: Math.round(l.top), bottom: Math.round(l.bottom),
-                       colTop: Math.round(colTop), colBottom: Math.round(colBottom), text: l.text })
+    const at = place(columns, l.top + origin, l.bottom + origin)
+    if (!at.inside) {
+      offenders.push({ sheet: at.sheet ?? 'gap', top: Math.round(l.top), bottom: Math.round(l.bottom),
+                       colTop: at.sheet ? Math.round(at.colTop - origin) : null, colBottom: at.sheet ? Math.round(at.colBottom - origin) : null, text: l.text })
     }
   }
 
@@ -327,21 +347,23 @@ const liveStats = `(() => {
   ruler.remove()
   const stride = pageH + gap, origin = pc.getBoundingClientRect().top
   const pm = document.querySelector('.ProseMirror')
+  const columns = ${DRAWN_COLUMNS}
+  const place = ${PLACE_LINE}
   let bad = 0
   const offenders = []
   const w = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, null)
+  const r = document.createRange()
   let n
   while ((n = w.nextNode())) {
     if (!n.textContent || !n.textContent.trim()) continue
-    const r = document.createRange(); r.selectNodeContents(n)
+    r.selectNodeContents(n)
     for (const c of r.getClientRects()) {
       if (c.height <= 0) continue
-      const top = c.top - origin, bottom = c.bottom - origin, sheet = Math.floor(top / stride)
-      const colTop = sheet * stride + mTop, colBottom = sheet * stride + pageH - mBot
-      if (top < colTop - 1 || bottom > colBottom + 1) {
+      const at = place(columns, c.top, c.bottom)
+      if (!at.inside) {
         bad++
-        if (offenders.length < 6) offenders.push({ sheet: sheet + 1, top: Math.round(top), bottom: Math.round(bottom),
-          colTop: Math.round(colTop), colBottom: Math.round(colBottom), text: n.textContent.trim().slice(0, 30) })
+        if (offenders.length < 6) offenders.push({ sheet: at.sheet ?? 'gap', top: Math.round(c.top - origin), bottom: Math.round(c.bottom - origin),
+          colTop: at.sheet ? Math.round(at.colTop - origin) : null, colBottom: at.sheet ? Math.round(at.colBottom - origin) : null, text: n.textContent.trim().slice(0, 30) })
       }
     }
   }
