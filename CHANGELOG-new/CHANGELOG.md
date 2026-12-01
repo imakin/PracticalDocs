@@ -1,3 +1,9 @@
+### cell-borders And column-divider Pin Their Viewport
+
+- `Found By The Test Track`: neither pinned its viewport, so each failed in a small window: at 800x600 the floating contents covered the table `cell-borders` drags across, and the entry `column-divider` clicks was out of reach. STATE.md listed both as flaky.
+- `Fixed`: both pin a 1600x1000 viewport before anything else.
+- `Checked` in an 800x600 window: before, `cell-borders` failed 4 of 8 and `column-divider` broke off; after, 8 of 8 and 13 of 13, twice each. They still fail when what they guard is broken: No Borders drawing every line fails 2 checks of `cell-borders`, a 30px gap between the columns fails 3 of `column-divider`.
+
 ### pagination-geometry Measures Against The Sheets The Engine Drew
 
 - `Found By The Test Track`: the test placed sheet n at n times the page height plus the gap, read from the CSS variables. The engine positions its sheets itself, about half a pixel a sheet away from that, so on a long document a line 2.7 px inside its column was counted as in the margin band, and "changing the bottom margin repaginates" failed on a correct editor - the other red STATE.md listed as an older failure, which was not the solver giving up.

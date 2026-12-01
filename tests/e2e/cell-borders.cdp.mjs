@@ -61,6 +61,10 @@ const call = (method, params = {}, sessionId) =>
 
 const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
 const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
+// The viewport is pinned before anything else, so the verdict does not depend on how wide a window
+// was left. Unpinned, a headless browser's 800x600 put the floating contents over the table and the
+// ribbon's entries out of reach, and this test failed on a correct editor (2026-12-01).
+await call('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }, sessionId)
 await call('Runtime.enable', {}, sessionId)
 await call('Page.enable', {}, sessionId)
 
