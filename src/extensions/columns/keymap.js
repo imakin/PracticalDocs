@@ -4,8 +4,8 @@ import {
   newlineInCode,
   splitBlockKeepMarks,
 } from '@tiptap/pm/commands'
-import { keymap } from '@tiptap/pm/keymap'
-import { TextSelection } from '@tiptap/pm/state'
+import { keydownHandler } from '@tiptap/pm/keymap'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { canSplit, liftTarget } from '@tiptap/pm/transform'
 
 const findParentNodeByType = ($pos, typeName) => {
@@ -91,7 +91,7 @@ export const liftEmptyBlock = (state, dispatch) => {
   return true
 }
 
-export const columnsKeymap = keymap({
+const bindings = keydownHandler({
   Backspace: deleteEmptyColumnBackward,
   Enter: chainCommands(
     newlineInCode,
@@ -114,5 +114,44 @@ export const columnsKeymap = keymap({
       return true
     }
     return false
+  },
+})
+
+const isPlainEnter = (event) =>
+  event.key === 'Enter' &&
+  !event.shiftKey &&
+  !event.altKey &&
+  !event.ctrlKey &&
+  !event.metaKey
+
+/**
+ * The markdown shortcuts that end with Enter, asked before Enter splits the block.
+ *
+ * This keymap is the editor's Enter everywhere, not only in columns, and it stands ahead of the
+ * plugins of most other extensions - among them the input rules that hold the markdown shortcuts,
+ * which Tiptap also runs on Enter. So Enter split the paragraph before any of them was asked, and
+ * ```` ```cpp ````, `#`, `-`, `1.`, `>` and `[ ]` followed by Enter all stayed as the text typed, where
+ * followed by a space they worked.
+ *
+ * Moving this Enter out of the way would not do: measured, Enter then reaches Tiptap's own split,
+ * which copies the block's attributes into the new one - a centred paragraph's alignment, a heading's
+ * numbering profile into the paragraph typed after it - and the code block's exit on a third Enter.
+ * So this Enter stays as it was, inside columns and out, and only lets the shortcuts go first.
+ * `isInputRules` is the mark Tiptap itself finds those plugins by (`undoInputRule`).
+ */
+const runEnterShortcuts = (view, event) =>
+  view.state.plugins.some(
+    (plugin) =>
+      plugin.spec.isInputRules && plugin.props.handleKeyDown?.(view, event),
+  )
+
+export const columnsKeymap = new Plugin({
+  props: {
+    handleKeyDown(view, event) {
+      if (isPlainEnter(event) && runEnterShortcuts(view, event)) {
+        return true
+      }
+      return bindings(view, event)
+    },
   },
 })

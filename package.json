@@ -117,7 +117,8 @@
     "test:e2e:markdown-math-align": "node tests/e2e/markdown-math-align.cdp.mjs",
     "test:e2e:save-to-another-server": "node tests/e2e/save-to-another-server.cdp.mjs",
     "test:e2e:math-invalid-latex": "node tests/e2e/math-invalid-latex.cdp.mjs",
-    "test:e2e:code-block-language": "node tests/e2e/code-block-language.cdp.mjs"
+    "test:e2e:code-block-language": "node tests/e2e/code-block-language.cdp.mjs",
+    "test:e2e:markdown-shortcut-enter": "node tests/e2e/markdown-shortcut-enter.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
