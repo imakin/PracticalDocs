@@ -1,3 +1,9 @@
+### page-number-persistence Waits For The Page Numbers To Go
+
+- `Found By The Test Track`: the test turned the numbering off and looked 1.5 s later. The page numbers are drawn by the pagination engine, which waits 2 s after a change and then confirms its solve, so the check "numbering is off before the file is opened" failed on a correct editor - the red that STATE.md listed as an older failure.
+- `Fixed`: it waits for the page numbers to go, and still fails if they have not gone after 10 s.
+- `Checked`: before, 6 of 7, twice; after, 7 of 7, three times. It still fails when what it guards is broken: with a 15 s debounce 3 checks fail, and with the page-number settings dropped from the save 4 fail.
+
 ### Ctrl+C And Kills Close The Tab And Put The Settings Back
 
 - `Asked For By The Writer`, as P0: most of the older tests closed their tab and put the writer's settings back only when they ended by themselves. Stopped with Ctrl+C, or by the kill `timeout` sends, they left their tab open and the settings they had changed changed. Eight of them removed the writer's profiles for the whole run, so a stopped run lost them; and those eight put the profiles back without first stopping the still-running page from writing them again.

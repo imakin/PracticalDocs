@@ -255,12 +255,20 @@ check('the saved file carries the settings', JSON.stringify(savedPage?.pageNumbe
 await shoot('saved')
 
 console.log('\nCase B: opening that file brings them back')
-await evaluate(`(async () => {
+await evaluate(`(() => {
   window.__p.page.value.pageNumber = { enabled: false, position: 'bottom-center', firstPagePosition: null, format: 'numeric', template: '{number}', startAt: 1 }
-  await new Promise((r) => setTimeout(r, 1500))
   return true
 })()`)
-check('numbering is off before the file is opened', (await renderedNumbers()).length === 0)
+// The folios are drawn by the pagination engine, which waits 2 s after a change and then confirms its
+// solve (RECOMPUTE_DELAY, src/extensions/pagination/index.js). A fixed 1.5 s wait read the page before
+// the engine had redrawn it, and this check failed on a correct editor. It waits for the folios to go
+// instead, and still fails if they have not gone after 10 s.
+let stillDrawn = await renderedNumbers()
+for (let i = 0; i < 40 && stillDrawn.length > 0; i += 1) {
+  await sleep(250)
+  stillDrawn = await renderedNumbers()
+}
+check('numbering is off before the file is opened', stillDrawn.length === 0, `${stillDrawn.length} folio(s) still drawn`)
 
 const snapshotJson = JSON.stringify(posts.at(-1).body.snapshot)
 await evaluate(`(async () => {
