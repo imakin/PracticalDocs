@@ -1,8 +1,10 @@
+import { textblockTypeInputRule } from '@tiptap/core'
 import CodeBlock from '@tiptap/extension-code-block-lowlight'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { common, createLowlight } from 'lowlight'
 
+import { languageNameFor } from './language-name'
 import NodeView from './node-view.vue'
 
 /**
@@ -86,6 +88,25 @@ const customCodeBlock = CodeBlock.extend({
       const { node } = props
       return DOMSerializer.renderSpec(document, node.type.spec.toDOM(node))
     }
+  },
+  /**
+   * The fence shortcuts, taking a language name the way it is usually written.
+   *
+   * Upstream's take only lower-case letters after the backticks, `[a-z]+`, so ```` ```c++ ````,
+   * ```` ```C ````, ```` ```C# ```` and ```` ```python3 ```` followed by a space made no code block at
+   * all, and a name they did take was stored as typed, `js` where the language picker lists
+   * `javascript`. These take letters of either case, digits and `+ # . - _`, and store the name the
+   * picker lists (`language-name.js`).
+   */
+  addInputRules() {
+    const name = '([A-Za-z0-9_+#.-]+)?'
+    return [/^```/, /^~~~/].map((fence) =>
+      textblockTypeInputRule({
+        find: new RegExp(`${fence.source}${name}[\\s\\n]$`),
+        type: this.type,
+        getAttributes: (match) => ({ language: languageNameFor(match[1]) }),
+      }),
+    )
   },
 })
 

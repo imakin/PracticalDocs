@@ -1,3 +1,14 @@
+### A Fence Takes A Language Name The Way It Is Usually Written
+
+- `Found, Fixed When The Writer Asked`: the fence shortcut took only lower-case letters after the backticks, so ```` ```c++ ````, ```` ```C ````, ```` ```C# ```` and ```` ```python3 ```` followed by a space made no code block at all, and a name it did take was stored as typed - ```` ```js ```` made a block whose language picker showed `js`, a name its list does not have. `src/extensions/code-block/index.js`, `src/extensions/code-block/language-name.js`.
+- `What The Writer Sees`: those fences make a code block in their language, highlighted, with the picker showing it. A name is stored as the picker lists it: `C` as `c`, `c++` and `CPP` as `cpp`, `C#` as `csharp`, `js` as `javascript`, and `python3` as `python`. The aliases come from the highlighter's own grammars, not from a list kept here.
+- `Not Changed`: a name the highlighter does not know still makes a code block, under the name typed.
+- `Test script`: `tests/e2e/code-fence-language-names.cdp.mjs` types each fence and a line of code on a fresh page and reads the code's class, the picker and the highlighting. While it runs, the first Server API URL is an address under `.invalid` and the second is taken away; both are put back at the end. Before the fix 8 of its 11 checks failed; after, all 11 pass.
+
+  ```bash
+  npm run test:e2e:code-fence-language-names
+  ```
+
 ### Words Typed Into An Empty Chapter Heading Land In It
 
 - `Found, Fixed When The Writer Asked`: typing `#` and a space made an empty level 1 heading, and the words typed next went into the paragraph below it; the heading stayed empty. `##` worked. The shortcut was not the cause: an empty line made a heading with the Title 1 card did the same. A level 1 heading's number, `BAB I` on a line of its own, is drawn as a block nobody can edit, and in an empty heading nothing followed that block on its line but the caret - a place Chrome will not type into, so it moved the caret into the next block first. `src/extensions/document-references/index.js`.

@@ -119,7 +119,8 @@
     "test:e2e:math-invalid-latex": "node tests/e2e/math-invalid-latex.cdp.mjs",
     "test:e2e:code-block-language": "node tests/e2e/code-block-language.cdp.mjs",
     "test:e2e:markdown-shortcut-enter": "node tests/e2e/markdown-shortcut-enter.cdp.mjs",
-    "test:e2e:empty-heading-typing": "node tests/e2e/empty-heading-typing.cdp.mjs"
+    "test:e2e:empty-heading-typing": "node tests/e2e/empty-heading-typing.cdp.mjs",
+    "test:e2e:code-fence-language-names": "node tests/e2e/code-fence-language-names.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
