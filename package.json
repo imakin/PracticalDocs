@@ -139,7 +139,8 @@
     "test:stack": "node tests/stack.mjs",
     "test:e2e:harness-self-check": "node tests/e2e/harness-self-check.cdp.mjs",
     "test:unit:save-to-server": "node --test tests/unit/save-to-server.test.mjs",
-    "test:unit:storage-documents": "node --test tests/unit/storage-documents.test.mjs"
+    "test:unit:storage-documents": "node --test tests/unit/storage-documents.test.mjs",
+    "test:e2e:cross-reference-round-trip": "node tests/e2e/cross-reference-round-trip.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

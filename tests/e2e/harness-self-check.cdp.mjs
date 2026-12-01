@@ -7,9 +7,10 @@
  * a pass, a failed check, a throw, Ctrl+C, and the kill `timeout` sends - and after each one looks at
  * the browser from outside: the child's exit code, the browser's page tabs, and the whole of
  * localStorage, which must be exactly what it was, a planted marker and a planted second Server API URL
- * included. While each child runs it also reports what the harness pinned: the first Server API URL at
- * an address under `.invalid`, the second one gone, the ribbon, English, page layout, the viewport, and
- * a tab that is visible and drawing.
+ * included, and that the test's own clean-up step ran. While each child runs it also reports what the
+ * harness pinned: the first Server API URL at an address under `.invalid`, or at the one the test named
+ * as its own server, the second one gone, the ribbon, English, page layout, the viewport, and a tab
+ * that is visible and drawing.
  *
  * It saves nothing and opens no stored document. The planted values are its own and are taken out
  * again; whatever localStorage held before it started is put back at the end.
@@ -29,7 +30,8 @@ const CHILD = process.env.HARNESS_SELF_CHECK_CHILD
 // The child: one test that uses the harness and ends the way it is told to.
 // ---------------------------------------------------------------------------------------------
 if (CHILD) {
-  const t = await openEditor({ name: 'harness-self-check' })
+  const t = await openEditor({ name: 'harness-self-check', serverUrl: process.env.HARNESS_SELF_CHECK_SERVER || null })
+  t.atExit(async () => { await sleep(200); console.log('CLEAN-UP RAN') })
   const seen = await t.evaluate(`(() => ({
     url: localStorage.getItem('practicaldocs:server-url'),
     url2: localStorage.getItem('practicaldocs:server-url-2'),
@@ -68,6 +70,7 @@ const EDITOR_URL = required('EDITOR_URL')
 const QUIET_PAGE = `${new URL(EDITOR_URL).origin}/__pdoc_test_harness__`
 const MARKER = 'practicaldocs-test:harness-marker'
 const DECOY = 'http://harness-decoy.invalid/api/documents/save'
+const OWN_SERVER = 'http://harness-own-server.invalid/api/documents/save'
 
 const countTabs = async () => {
   const list = await request('GET', `${CDP}/json/list`).catch(() => null)
@@ -136,9 +139,9 @@ const planted = await onQuietPage(`(() => {
   return ${READ_ALL}
 })()`)
 
-const runChild = (mode, signal) => new Promise((resolve) => {
+const runChild = (mode, signal, server) => new Promise((resolve) => {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
-    env: { ...process.env, HARNESS_SELF_CHECK_CHILD: mode },
+    env: { ...process.env, HARNESS_SELF_CHECK_CHILD: mode, ...(server ? { HARNESS_SELF_CHECK_SERVER: server } : {}) },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let out = ''
@@ -158,17 +161,21 @@ const cases = [
   { mode: 'throw', label: 'a test that throws', exit: 1 },
   { mode: 'hold', signal: 'SIGINT', label: 'Ctrl+C', exit: 130 },
   { mode: 'hold', signal: 'SIGTERM', label: 'the kill timeout sends', exit: 143 },
+  // A test that names its own server: still under .invalid here, as nothing may be saved.
+  { mode: 'pass', server: OWN_SERVER, label: 'a test that names its own server', exit: 0 },
 ]
 for (const c of cases) {
   console.log(`\nCase: ${c.label}`)
-  const { code, out } = await runChild(c.mode, c.signal)
+  const { code, out } = await runChild(c.mode, c.signal, c.server)
   const seenLine = out.split('\n').find((l) => l.startsWith('SEEN '))
   const seen = seenLine ? JSON.parse(seenLine.slice(5)) : null
   check('the child exits with the code its ending calls for', code === c.exit, `exit ${code}`)
   if (code !== c.exit) console.log(out.split('\n').slice(-12).map((l) => `      | ${l}`).join('\n'))
-  check('while it ran, the first Server API URL was under .invalid', /^http:\/\/harness-self-check\.invalid\//.test(seen?.url || ''), seen?.url)
+  if (c.server) check('while it ran, the first Server API URL was the one the test named', seen?.url === c.server, seen?.url)
+  else check('while it ran, the first Server API URL was under .invalid', /^http:\/\/harness-self-check\.invalid\//.test(seen?.url || ''), seen?.url)
   // Empty is what the editor writes for "no second server" when it loads with the key absent.
   check('and the planted second Server API URL was gone', seen && !seen.url2, JSON.stringify(seen?.url2))
+  check('the test\'s own clean-up ran on the way out', /^CLEAN-UP RAN$/m.test(out), out.includes('CLEAN-UP RAN') ? 'ran' : 'did not run')
   check('the ribbon, English and page layout were pinned',
     seen?.toolbar === 'ribbon' && seen?.locale === 'en-US' && seen?.layout === 'page' && seen?.ribbon === true,
     JSON.stringify(seen && { toolbar: seen.toolbar, locale: seen.locale, layout: seen.layout, ribbon: seen.ribbon }))

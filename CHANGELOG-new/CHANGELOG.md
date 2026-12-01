@@ -1,3 +1,15 @@
+### A Cross-Reference Survives A Save And An Open: The Regression Test
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: STATE.md recorded that the fix for the Link mark eating cross-references (`e809002`, old `fc67c4f`) had no automated regression test.
+- `Test script`: `tests/e2e/cross-reference-round-trip.cdp.mjs`, by mouse and keyboard only, on the shared harness: three paragraphs typed into an empty document, the middle one made Title 1, a reference to it inserted through Insert > Cross-reference, the document saved through the save popup to the test's own storage server, New Document, the saved one opened through the Open dialog, then the first paragraph made Title 1. The reference must come back as a reference node, not as text wearing a link, still pointing at the heading, and follow it from "BAB I" to "BAB II". The test also checks that the stored HTML holds the reference as an anchor with an `href`, the shape the Link mark's rule matches. It saves under a name of its own, removed before the run and on every way out, and opens no other document.
+- `Added`: two options of the shared harness. `serverUrl` points the first Server API URL at the test's own throwaway server instead of `.invalid` (the second is still removed); `atExit` runs a test's own clean-up first on every way out, a throw or a step longer than 20 s failing the run. The harness self-check has a sixth case for `serverUrl` and checks in every case that the clean-up ran: 55 of 55.
+- `Checked`: on the working tree 19 of 19, five runs of five. On a copy with only `priority: 100` taken out of the reference's parse rule, 0 of 3 green, each time the same four checks: after opening there is no reference node, the words "BAB I" carry a link to `#reference-...` instead, and after the new chapter the heading says "BAB II" while the sentence still says "Lihat BAB I". The fault STATE.md describes, reproduced by the writer's own route.
+- `Found`: the test's first version was red on a correct editor, because it removed the app's message elements before reading the next one, a habit seven older tests share, and Vue threw when it next updated them. It now only reads them; the seven are recorded in `tests/TEST-PLAN.md` 4.2.
+
+  ```bash
+  npm run test:stack -- run cross-reference-round-trip
+  ```
+
 ### Unit Tests For The Storage Server's Document Folders
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: `storage-server/documents.js` writes, reads and deletes the writer's documents and had no test of its own.

@@ -15,7 +15,8 @@
  *   that does not run the editor, so no running editor can write over the restore; then it is read
  *   back and compared, and a difference fails the run.
  * - While the test runs, the first Server API URL points at `<name>.invalid`, which never resolves
- *   (RFC 2606), and the second is removed: an autosave or a save cannot reach any real server. The
+ *   (RFC 2606), or at the test's own throwaway server when it names one, and the second is removed:
+ *   an autosave or a save cannot reach any server the writer uses. The
  *   toolbar mode, the locale and the layout are pinned to the editor's own defaults, so a test's
  *   expectations do not depend on what the browser happened to hold. With `defaultProfiles` the
  *   stored profiles are removed for the run, so the editor starts from its built-in ones.
@@ -96,6 +97,9 @@ const same = (a, b) => {
  * - `defaultProfiles`: remove the stored profiles for the run, so the built-in ones apply.
  * - `ignoreErrors`: console errors that start with one of these strings are not page errors, for
  *   errors the test causes on purpose (the Open dialog cannot list documents from `.invalid`).
+ * - `serverUrl`: the first Server API URL for the run, for a test that saves and opens for real. It
+ *   must be the test's own throwaway server (the private stack's `STORAGE_URL`), never one the writer
+ *   uses. Without it the address is under `.invalid`, and nothing a test does can reach a server.
  */
 export async function openEditor({
   name,
@@ -103,6 +107,7 @@ export async function openEditor({
   height = 1000,
   defaultProfiles = false,
   ignoreErrors = ['Failed to list server documents'],
+  serverUrl = null,
 } = {}) {
   if (!name) throw new Error('openEditor needs the test name')
   const CDP = required('CDP_URL').replace(/\/$/, '')
@@ -112,6 +117,7 @@ export async function openEditor({
   // written there without the editor writing its defaults or reacting.
   const QUIET_PAGE = `${ORIGIN}/__pdoc_test_harness__`
   const NOWHERE = `http://${name}.invalid/api/documents/save`
+  const SERVER_URL = serverUrl || NOWHERE
 
   const countTabs = async () => {
     const list = await request('GET', `${CDP}/json/list`).catch(() => null)
@@ -228,11 +234,20 @@ export async function openEditor({
   let storedBefore = null
 
   const failures = []
+  // A test's own clean-up (a document it stored on its server, say), run first on every way out.
+  const exits = []
   let finishing = false
   // The way out, whichever way the run ends. Idempotent, and every step has its own time limit.
   const finish = async (code) => {
     if (finishing) return
     finishing = true
+    for (const fn of exits) {
+      const ran = await Promise.race([
+        Promise.resolve().then(fn).then(() => true, (e) => { console.error(`FAIL: a clean-up step threw: ${e?.message || e}`); return false }),
+        sleep(20000).then(() => { console.error('FAIL: a clean-up step did not end within 20 s'); return false }),
+      ])
+      if (!ran && code === 0) code = 1
+    }
     if (!ws || ws.readyState !== WebSocket.OPEN) ws = await connect().catch(() => null)
     for (const id of [...tabs]) await closeTab(id)
     // Put back with no editor of this test still running.
@@ -302,7 +317,7 @@ export async function openEditor({
   storedBefore = await quiet.evaluate(READ_ALL)
   // Pinned for the run, before the editor ever loads.
   await quiet.evaluate(`(() => {
-    localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
+    localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(SERVER_URL)})
     localStorage.removeItem('practicaldocs:server-url-2')
     localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
     for (const [k, v] of Object.entries(${JSON.stringify(DEFAULT_UI)})) localStorage.setItem(k, v)
@@ -457,7 +472,9 @@ export async function openEditor({
 
   return {
     name, call, evaluate, sessionId: mainSession, targetId: main.targetId, editorUrl: EDITOR_URL,
-    nowhere: NOWHERE, pageErrors, failures,
+    nowhere: NOWHERE, serverUrl: SERVER_URL, pageErrors, failures,
+    /** Runs `fn` on every way out, before the tabs close: the end, a failed check, a throw, a signal. */
+    atExit: (fn) => exits.push(fn),
     /** Another tab of the test's own, in the foreground, closed on every way out like the first. */
     openTab: (url, options) => openTab(url, options),
     mouse, clickAt, centreOf, click, type, key, ctrl, wheel, byText,
