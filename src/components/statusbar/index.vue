@@ -142,14 +142,50 @@
         the measurement once the answer has settled - a solve holds the main thread for its whole
         length, so anything announced when one starts could not be painted until it had finished.
       -->
-      <span
+      <!--
+        A click on it opens the wait before the next layout: the writer sets it here, beside the
+        number it changes, and never inside the page.
+      -->
+      <t-popup
         v-if="layoutWorking || layoutTook !== null"
-        class="pdoc-layout-timing"
-        :class="{ working: layoutWorking }"
+        v-model="showLayoutDelay"
+        :attach="container"
+        trigger="click"
+        placement="top-left"
       >
-        <template v-if="layoutWorking">{{ t('layout.working') }}</template>
-        <template v-else>{{ t('layout.took') }} {{ layoutTook }} ms</template>
-      </span>
+        <span
+          class="pdoc-layout-timing"
+          :class="{ working: layoutWorking }"
+          role="button"
+          tabindex="0"
+        >
+          <template v-if="layoutWorking">{{ t('layout.working') }}</template>
+          <template v-else>{{ t('layout.took') }} {{ layoutTook }} ms</template>
+        </span>
+        <template #content>
+          <div class="pdoc-layout-delay">
+            <div class="pdoc-layout-delay-title">
+              {{ t('layout.delay.title') }}
+            </div>
+            <t-input-number
+              v-model="layoutDelaySeconds"
+              class="pdoc-layout-delay-input"
+              theme="row"
+              size="small"
+              align="center"
+              :min="LAYOUT_DELAY_MIN / 1000"
+              :max="LAYOUT_DELAY_MAX / 1000"
+              :step="0.1"
+              :decimal-places="1"
+              :allow-input-over-limit="false"
+              :suffix="t('layout.delay.seconds')"
+            />
+            <div class="pdoc-layout-delay-help">
+              {{ t('layout.delay.help') }}
+            </div>
+          </div>
+        </template>
+      </t-popup>
       <div
         v-if="layoutWorking || layoutTook !== null"
         class="pdoc-status-bar-split"
@@ -356,6 +392,13 @@
 
 <script setup>
 import { version } from '@/utils/copyright'
+import {
+  clampLayoutDelay,
+  LAYOUT_DELAY_DEFAULT,
+  LAYOUT_DELAY_KEY,
+  LAYOUT_DELAY_MAX,
+  LAYOUT_DELAY_MIN,
+} from '@/utils/layout-delay'
 import { getShortcut } from '@/utils/shortcut'
 
 const { locale } = useI18n()
@@ -388,6 +431,21 @@ watch(
 onBeforeUnmount(() => {
   editor.value?.off?.('layoutStart', onLayoutStart)
   editor.value?.off?.('layoutEnd', onLayoutEnd)
+})
+
+// The wait before the next layout, in this browser. Stored in milliseconds, shown in seconds; the
+// engine reads the stored value each time it schedules a layout (`src/utils/layout-delay.js`).
+const showLayoutDelay = $ref(false)
+const layoutDelay = useStorage(LAYOUT_DELAY_KEY, LAYOUT_DELAY_DEFAULT)
+const layoutDelaySeconds = computed({
+  get: () => clampLayoutDelay(layoutDelay.value) / 1000,
+  set: (seconds) => {
+    // The field passes nothing while it is emptied to type a new number; the stored wait stays.
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
+      return
+    }
+    layoutDelay.value = clampLayoutDelay(seconds * 1000)
+  },
 })
 
 // 快捷键抽屉
@@ -821,10 +879,32 @@ watch(
   font-size: 12px;
   color: var(--pdoc-text-color-light);
   white-space: nowrap;
+  cursor: pointer;
+  border-radius: 3px;
+  &:hover {
+    background-color: var(--td-bg-color-container-hover);
+  }
   // No spinner and no colour change on the working state: this sits in a bar the writer reads at a
   // glance, and a measurement that draws attention to itself would be a second thing to ignore.
   &.working {
     font-style: italic;
+  }
+}
+
+.pdoc-layout-delay {
+  padding: 10px 12px;
+  width: 200px;
+  font-size: 12px;
+  color: var(--pdoc-text-color);
+  &-title {
+    margin-bottom: 8px;
+  }
+  &-help {
+    margin-top: 8px;
+    line-height: 1.5;
+    color: var(--pdoc-text-color-light);
+    word-break: normal;
+    overflow-wrap: break-word;
   }
 }
 

@@ -1,3 +1,14 @@
+### The Wait Before The Pages Are Laid Out Again Is Set From The Status Bar
+
+- `Asked For By The Writer`: "berikan ui dimana saya bisa mengatur berapa lama delay-debouncing-sebelum-render-page-ulang, diakses dari menekan element pdoc-layout-timing". A click on "Layout ... ms" in the status bar opens a small control beside it, outside the page: the wait in seconds, with - and + buttons that step by 0.1, from 0 to 30 seconds. The unit, the step and the range are the writer's choice; 0 lays the pages out after every change, there to compare against. The default is still 2 s.
+- `How`: the engine's fixed `RECOMPUTE_DELAY` is gone. The wait is read from this browser's localStorage, key `practicaldocs:layout-delay`, in milliseconds, each time a layout is scheduled, so a new value applies to the next change without a reload and survives one; a missing or unreadable value means 2 s. `src/utils/layout-delay.js`, `src/extensions/pagination/index.js`, `src/components/statusbar/index.vue`, `src/locales/en-US.json`.
+- `Not Changed`: the default of 2 s, the confirming solve, and what the status bar says while it works and after. The control is a popup of the status bar, never a line in the page.
+- `Test script`: `tests/e2e/layout-delay.cdp.mjs` types one character with real key events and reads, from the page, how long after the keystroke the status bar turned to "Layouting...": about 2 s at first. It clicks the layout timing, checks the control is outside the page and shows 2.0, types 4 into the field and clicks the page to close it: the next keystroke waits about 4 s. It types 0.5 and presses + twice: the field reads 0.7 and the next keystroke waits about 0.7 s. After a reload the control still shows 0.7 and a keystroke waits 0.7 s. Before the change 2 of its checks fail (the control never opens); after, all 16 pass, three runs of three, and `layout-timing` stays green. Screenshot `tests/screenshots/layout-delay-control.png`.
+
+  ```bash
+  npm run test:e2e:layout-delay
+  ```
+
 ### The Test Plan
 
 - `Asked For By The Writer`: a map of what every test guards, how it drives the editor and what it can touch; the status of every test from today's runs; the verification of every fix of 2026-12-01; the gaps and debts; and the order to close them in, and what P2 has closed so far. `tests/TEST-PLAN.md`.

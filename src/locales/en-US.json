@@ -850,7 +850,12 @@
     "page": "Page View",
     "web": "Web View",
     "working": "Layouting...",
-    "took": "Layout"
+    "took": "Layout",
+    "delay": {
+      "title": "Wait before laying out the pages",
+      "seconds": "s",
+      "help": "After the last change, the editor waits this long before it lays the pages out again. Default 2 s."
+    }
   },
   "wordCount": {
     "characters": "Characters",

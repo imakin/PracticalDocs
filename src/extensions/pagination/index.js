@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { documentSections } from '@/extensions/page-break'
+import { layoutDelay } from '@/utils/layout-delay'
 import { measuringRange } from '@/utils/measuring-range'
 import {
   computePageNumbers,
@@ -41,16 +42,6 @@ const now = () =>
     : Date.now()
 
 const MAX_SHEETS = 500
-/**
- * Quiet period before re-paginating: two seconds, as the writer asked - more than once.
- *
- * Every change restarts it, so a writer who keeps typing, or keeps dragging a picture's handle, pays
- * for no solve at all until they stop for two seconds. A solve on a thesis holds the main thread for
- * seconds, and each one that starts in a pause between keystrokes is time the writer cannot type or
- * open a menu. It was 200ms, then "as long as the last solve took", capped at two seconds; both were
- * shorter than the writer wanted, and the writer decides this.
- */
-const RECOMPUTE_DELAY = 2000
 
 /**
  * Run something after the browser has had a chance to paint.
@@ -1530,12 +1521,18 @@ class PaginationDriver {
       clearTimeout(this.timer)
     }
     /**
-     * Wait two seconds of quiet (`RECOMPUTE_DELAY`), restarted by every change.
+     * Wait for quiet, restarted by every change: two seconds, as the writer asked - more than once -
+     * unless the writer sets another from the layout timing in the status bar
+     * (`src/utils/layout-delay.js`). It was 200ms, then "as long as the last solve took", capped at
+     * two seconds; both were shorter than the writer wanted, and the writer decides this.
      *
      * The wait has to outlast the pause between two keystrokes or every keystroke buys its own solve.
      * Measured on a 44 sheet thesis with a 200ms wait, typing five characters with 400ms between them:
      * **nine solves, 18.7 seconds of blocked main thread**, each one longer than the last. That is
      * also why the toolbar felt slow - a menu cannot open while the thread is inside a solve.
+     *
+     * Read here, each time, rather than once, so a value set in the status bar applies to the next
+     * change without a reload.
      */
     this.timer = setTimeout(() => {
       this.timer = null
@@ -1559,7 +1556,7 @@ class PaginationDriver {
       paintThen(() => {
         this.solve().catch((error) => console.error(error))
       })
-    }, RECOMPUTE_DELAY)
+    }, layoutDelay())
   }
 
   applyBreaks(breaks, scale = 1) {
