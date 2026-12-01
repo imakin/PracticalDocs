@@ -1,3 +1,9 @@
+### No Browser Test Can Reach A Real Server
+
+- `Asked For By The Writer`, as P0: thirty-four browser tests pinned no Server API URL, so an autosave five minutes after their first edit, or any save, went to whatever server the browser held - the editor's default is a `localhost` address that may be the writer's own.
+- `Fixed`: each puts both Server API URLs back with the keys it already restored, and right after reading them points the first at `<test>.invalid`, which never resolves, and removes the second. `test-keystroke-typing`, which restored nothing, does the same by hand and also closes its tab on Ctrl+C and on a kill.
+- `Checked` with every P0 change in place, on a private stack with a recording decoy server planted as both Server API URLs: all 37 changed tests pass, the decoy receives nothing, and both addresses come back as planted.
+
 ### The Tests That Save Leave The Second Server Alone
 
 - `Asked For By The Writer`, as P0: five tests pointed the Server API URL away from any real server but left the second Server API URL as the browser had it, so in a browser with a second server set a save also wrote the test's document there, and nothing deleted it. `save-to-another-server`, `server-url-history` and `save-without-host-handler` press Save or Ctrl+S; `toc-click` and `floating-contents` could reach it through autosave.

@@ -56,7 +56,12 @@ const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
 const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
 await call('Runtime.enable', {}, sessionId)
 
-const PERSISTED_KEYS = ['practicaldocs:default:document', 'practicaldocs:profiles']
+const PERSISTED_KEYS = [
+  'practicaldocs:default:document',
+  'practicaldocs:profiles',
+  'practicaldocs:server-url',
+  'practicaldocs:server-url-2',
+]
 let persistedBefore = null
 const evaluate = async (expression) => {
   const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
@@ -115,6 +120,13 @@ if (wired !== 'OK') {
 }
 persistedBefore = await evaluate(`(() => {
   const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
+})()`)
+// No real server can be reached while this runs: the first Server API URL points at a name under
+// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
+await evaluate(`(() => {
+  localStorage.setItem('practicaldocs:server-url', 'http://toc-page-numbers.invalid/api/documents/save')
+  localStorage.removeItem('practicaldocs:server-url-2')
+  return true
 })()`)
 
 const failures = []

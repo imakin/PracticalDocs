@@ -39,6 +39,8 @@ const EDITOR_URL = required('EDITOR_URL')
 const PERSISTED_KEYS = [
   'practicaldocs:default:document',
   'practicaldocs:profiles',
+  'practicaldocs:server-url',
+  'practicaldocs:server-url-2',
 ]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -197,6 +199,13 @@ if (wired !== 'OK') {
 }
 persistedBefore = await evaluate(`(() => {
   const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
+})()`)
+// No real server can be reached while this runs: the first Server API URL points at a name under
+// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
+await evaluate(`(() => {
+  localStorage.setItem('practicaldocs:server-url', 'http://toc-boundaries.invalid/api/documents/save')
+  localStorage.removeItem('practicaldocs:server-url-2')
+  return true
 })()`)
 
 // A tab opened only to print, closed the moment the bytes are captured - and again on every way out

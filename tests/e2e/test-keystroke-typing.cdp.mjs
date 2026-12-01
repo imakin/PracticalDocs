@@ -85,9 +85,22 @@ const call = (method, params = {}, sessionId = undefined) =>
 const created = await call('Target.createTarget', { url: EDITOR_URL })
 const { targetId } = created.result
 let closed = false
+// The two Server API URLs as they were, put back at the end with writes frozen.
+const URL_KEYS = ['practicaldocs:server-url', 'practicaldocs:server-url-2']
+let urlsBefore = null
 const finish = async (code) => {
   if (!closed) {
     closed = true
+    if (urlsBefore && attached) {
+      await call('Runtime.evaluate', { expression: `(() => {
+        const frozen = ${JSON.stringify(URL_KEYS)}
+        const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
+        localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
+        localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
+        for (const [k, v] of Object.entries(${JSON.stringify(urlsBefore)})) { if (v === null) ri(k); else si(k, v) }
+        return true
+      })()` }, attached).catch(() => {})
+    }
     await call('Target.closeTarget', { targetId }).catch(() => {})
   }
   ws.close()
@@ -99,12 +112,17 @@ const bail = async (err) => {
 }
 process.on('uncaughtException', bail)
 process.on('unhandledRejection', bail)
+// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
+process.on('SIGINT', () => finish(130))
+process.on('SIGTERM', () => finish(143))
+let attached = null
 
 const attachRes = await call('Target.attachToTarget', {
   targetId,
   flatten: true,
 })
 const { sessionId } = attachRes.result
+attached = sessionId
 
 // The editor has to have mounted before anything can be typed into it.
 let mounted = false
@@ -127,6 +145,15 @@ if (!mounted) {
   console.error('FAIL: the editor did not mount.')
   await finish(1)
 }
+// No real server can be reached while this runs: the first Server API URL points at a name under
+// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
+const read = await call('Runtime.evaluate', { expression: `(() => {
+  const o = {}; for (const k of ${JSON.stringify(URL_KEYS)}) o[k] = localStorage.getItem(k)
+  localStorage.setItem('practicaldocs:server-url', 'http://test-keystroke-typing.invalid/api/documents/save')
+  localStorage.removeItem('practicaldocs:server-url-2')
+  return o
+})()`, returnByValue: true }, sessionId)
+urlsBefore = read.result?.result?.value ?? null
 
 const evalResult = await call(
   'Runtime.evaluate',
