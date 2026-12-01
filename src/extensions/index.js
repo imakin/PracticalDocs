@@ -148,8 +148,14 @@ export const getDefaultExtensions = ({ container, options, uploadFileMap }) => {
     audio: Audio,
     'code-block': CodeBlock,
     symbol: Symbol,
+    // `katexOptions` is what `@tiptap/extension-mathematics` hands to `katex.render`, for inline and
+    // block formulas alike. This was configured as `katex`, a name the extension never reads, so KaTeX
+    // threw on LaTeX it could not parse and the extension's catch put the bare source into the
+    // formula's box as plain text, looking like any other text on the line. With `throwOnError: false`
+    // reaching KaTeX, KaTeX draws that source itself, in its error red, with the parse error as the
+    // tooltip. LaTeX it can parse is drawn exactly as before.
     math: Mathematics.configure({
-      katex: { throwOnError: false },
+      katexOptions: { throwOnError: false },
     }),
     tag: Tag,
     columns: Columns,
