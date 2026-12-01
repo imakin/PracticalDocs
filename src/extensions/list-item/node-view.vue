@@ -202,7 +202,7 @@
       <div class="pdoc-list-item-start-dialog">
         <t-input v-model="pendingTemplate" autofocus />
         <div class="pdoc-list-item-template-hint">
-          {{ t('list.ordered.markerTemplateHint') }}
+          {{ t('list.ordered.markerTemplateHint', MARKER_TEMPLATE_TOKENS) }}
         </div>
         <div class="pdoc-list-item-template-preview">
           {{ t('list.ordered.markerTemplatePreview') }}: {{ templatePreview }}
@@ -253,6 +253,10 @@ let wrapperRef = $ref(null)
 let markerMenuVisible = $ref(false)
 let startDialogVisible = $ref(false)
 let templateDialogVisible = $ref(false)
+// The hint names the placeholders a marker template takes, and vue-i18n reads braces in a message as
+// its own placeholders: with no value for them, {number} and {parent} came out empty. Each is given
+// itself.
+const MARKER_TEMPLATE_TOKENS = { number: '{number}', parent: '{parent}' }
 let pendingTemplate = $ref('')
 let pendingStart = $ref(1)
 let syncFrame = $ref(0)

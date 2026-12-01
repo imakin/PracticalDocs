@@ -1,3 +1,13 @@
+### A Template's Help Names The Placeholders The Writer Types
+
+- `Found, Then Fixed When Asked`: the Edit Profile dialog explains its Placement Template in a sentence that names `{number}`, `{h1}` and `{h6}`, and the list's Numbering Template dialog one that names `{number}` and `{parent}`. vue-i18n reads braces in a message as its own placeholders, and neither call gave them a value, so every one came out empty: the writer read " is this profile's own count.  to  are the enclosing heading numbers", with nothing to type. Each placeholder is now given itself as its value, so the sentence stays whole for every language. `src/components/menus/toolbar/base/heading.vue`, `src/extensions/list-item/node-view.vue`.
+- `Not Changed`: the Page Numbers panel already drew its placeholders outside the translated sentence, and the cross-reference dialog's markdown hint already passed its token. `src/components/menus/toolbar/insert/numbering.vue` has the same fault in three placeholders, but that component is not mounted anywhere.
+- `Test script`: `tests/e2e/template-placeholder-help.cdp.mjs` opens the Edit Profile dialog through the profile strip's arrow, Profiles and a profile's edit button, and the Numbering Template dialog through the marker of an ordered list typed with "1. ", and reads both helps as drawn. Before the fix 7 of its 13 checks failed; after, all 13 pass. Screenshots `tests/screenshots/template-placeholder-help-profile.png` and `tests/screenshots/template-placeholder-help-list.png`.
+
+  ```bash
+  npm run test:e2e:template-placeholder-help
+  ```
+
 ### The Page Numbers Panel Breaks Its Sentences Between Words
 
 - `Found, Then Fixed When Asked`: the help text in Page > Page Numbers broke inside words - "pag" at the end of one line and "es" at the head of the next, "th" and "eir", "ot" and "her", "a" and "nd". TDesign gives every popup's content `word-break: break-all`, and the panel inherited it. The panel now sets `word-break: normal` and `overflow-wrap: break-word`, the same pair the page geometry menus' note already uses, so its sentences break between words and a token too long for the line still breaks. `src/components/menus/toolbar/page/numbering.vue`.

@@ -127,7 +127,8 @@
     "test:e2e:save-status-time-moves-on": "node tests/e2e/save-status-time-moves-on.cdp.mjs",
     "test:e2e:open-dialog-every-tab": "node tests/e2e/open-dialog-every-tab.cdp.mjs",
     "test:e2e:page-number-start-zero": "node tests/e2e/page-number-start-zero.cdp.mjs",
-    "test:e2e:page-number-panel-wrap": "node tests/e2e/page-number-panel-wrap.cdp.mjs"
+    "test:e2e:page-number-panel-wrap": "node tests/e2e/page-number-panel-wrap.cdp.mjs",
+    "test:e2e:template-placeholder-help": "node tests/e2e/template-placeholder-help.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

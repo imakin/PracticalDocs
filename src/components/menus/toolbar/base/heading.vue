@@ -201,7 +201,7 @@
       <t-form-item :label="t('references.numbering.template')">
         <div class="pdoc-profile-template-field">
           <t-textarea v-model="activeEditingProfile.template" :autosize="{ minRows: 2, maxRows: 4 }" placeholder="e.g. Figure {h1}.{number}&#10;or BAB {number}" />
-          <span class="pdoc-profile-template-help">{{ t('references.numbering.templateHelp') }}</span>
+          <span class="pdoc-profile-template-help">{{ t('references.numbering.templateHelp', TEMPLATE_HELP_TOKENS) }}</span>
         </div>
       </t-form-item>
       <t-form-item label="Font Family">
@@ -245,6 +245,10 @@ const options = inject('options')
 const { t, locale } = useI18n()
 const $toolbar = useState('toolbar', options)
 const popupContentRef = ref(null)
+
+// The help names the placeholders a template takes, and vue-i18n reads braces in a message as its own
+// placeholders: with no value for them, {number}, {h1} and {h6} came out empty. Each is given itself.
+const TEMPLATE_HELP_TOKENS = { number: '{number}', h1: '{h1}', h6: '{h6}' }
 
 let profileModalVisible = $ref(false)
 let editModalVisible = $ref(false)
