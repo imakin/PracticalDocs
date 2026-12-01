@@ -134,7 +134,10 @@
     "test:e2e:floating-contents-room": "node tests/e2e/floating-contents-room.cdp.mjs",
     "test:e2e:sheet-after-last-break": "node tests/e2e/sheet-after-last-break.cdp.mjs",
     "test:e2e:table-row-at-sheet-foot": "node tests/e2e/table-row-at-sheet-foot.cdp.mjs",
-    "test:e2e:table-text-profile": "node tests/e2e/table-text-profile.cdp.mjs"
+    "test:e2e:table-text-profile": "node tests/e2e/table-text-profile.cdp.mjs",
+    "test:unit": "node --test tests/unit/",
+    "test:stack": "node tests/stack.mjs",
+    "test:e2e:harness-self-check": "node tests/e2e/harness-self-check.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

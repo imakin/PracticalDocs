@@ -1,3 +1,14 @@
+### One Harness And One Private Stack For Every Browser Test
+
+- `Asked For By The Writer`, as P0 of `tests/TEST-PLAN.md`: make every browser test safe to run in any browser before anything else in the suite changes.
+- `Added`: `tests/e2e/lib/harness.mjs`, what every browser test needs, written once: endpoints only from `CDP_URL` and `EDITOR_URL`; a tab of its own in front, its viewport pinned first; the first Server API URL at an address under `.invalid` and the second removed while the test runs; the ribbon, English and page layout pinned; every tab closed on every way out (the end, a failed check, a throw, Ctrl+C, a kill, a dropped connection); the whole of localStorage put back, from a page that does not run the editor, once the test's editor tabs are closed, then read back and compared, a difference failing the run; a tab count that fails the run when it does not come back, taken once two readings agree.
+- `Added`: `tests/stack.mjs`, a private stack for the tests: a headless Chrome with a fresh profile that cannot reach `localhost`, Vite with HMR off (its `node_modules` allowed even when linked from elsewhere), two storage servers copied into a folder of their own, ports from the system, and the editor loaded once before the first test. `up`, `env`, `run` (`--repeat`, `--timeout`, `--keep`, `--window`, `--serve-old REV:PATH`, `--fixture NAME=FOLDER`) and `down`. `run` reports for every run the exit code, the checks, the browser's tabs, whether localStorage changed and the documents that run left on the test servers.
+- `Test script`: `tests/e2e/harness-self-check.cdp.mjs` ends a test that uses the harness in every way a test can end and checks from outside that its tab is gone and localStorage is exactly as it was, a planted second Server API URL included. 41 of 41; against a copy of the harness with its kill handler and its restore removed it fails in all five cases.
+
+  ```bash
+  npm run test:stack -- run harness-self-check
+  ```
+
 ### A Homepage: The Same Features, With Room For The Story
 
 - `Asked For By The User`, as the second half of the README work: a static page, `docs/index.html` with its own `docs/style.css`, that presents PracticalDocs to someone who has never seen it. It opens with the editor, gives the first principle - no uncontrollable element - a section of its own with what it changed (margins as real blocks, the caption a table no longer writes, the contents' tree lines, the Markdown block with no bar), shows the features one at a time beside the pictures the README uses, compares it with Umo Editor, and says how to get it running.
