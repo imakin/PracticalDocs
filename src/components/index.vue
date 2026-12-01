@@ -1249,8 +1249,10 @@ const saveContent = async (showMessage = true) => {
         offset: [0, -20],
       })
     }
-    const time = useTimestamp({ offset: 0 })
-    savedAt.value = time.value
+    // The moment of the save, read once. `useTimestamp` was here: it keeps its value current with an
+    // animation-frame loop, and made here, outside any component's setup, nothing ever stopped it, so
+    // every save added one more loop running sixty times a second for as long as the page was open.
+    savedAt.value = Date.now()
   } catch (error) {
     MessagePlugin.closeAll()
     if (saveBack.showMessage) {

@@ -1,3 +1,14 @@
+### The Time Since The Last Save Moves On, And Showing It Leaves Nothing Running
+
+- `Found, Fixed When The Writer Asked`: the save status button and the popup show how long ago the document was saved. The words came from a helper the toolbar's template calls on every redraw, and each call made a new timer of 30 s that nothing ever stopped: two more timers with every redraw (measured: 9 became 49 after twenty clicks on the status button). The words moved on only when one of those timers fired, so with the popup open "2 seconds ago" stood for 30 s and then jumped to "32 seconds ago". There is now one clock for the editor, ticking once a second from the first time a time is shown, and the words for each time are worked out from it once, so a redraw starts nothing. `src/utils/time-ago.js`.
+- `Found Next To It, Fixed With It`: each save read the time with `useTimestamp`, which keeps its value current with an animation-frame loop. Made outside any component, nothing stopped it, so every save added a loop running sixty times a second for as long as the page was open: measured 60, 180 and 302 calls a second after 1, 3 and 5 saves. A save now reads the time once. `src/components/index.vue`.
+- `What The Writer Sees`: with the popup open the time counts on, 3, 9, 15 seconds ago, on the status button and in the popup alike, then minutes and hours. Nothing else changes.
+- `Test script`: `tests/e2e/save-status-time-moves-on.cdp.mjs` saves to Local Storage with the mouse and keeps the popup open for 12 s. It then clicks the status button twenty times and saves twice more. It reads the words drawn and counts the intervals and animation-frame requests left running, through counters put on the page before the editor loads. Before the fix 6 of its 8 checks fail; after, all 8 pass. Screenshot `tests/screenshots/save-status-time-moves-on.png`.
+
+  ```bash
+  npm run test:e2e:save-status-time-moves-on
+  ```
+
 ### The Save Destination Radios Stand In A Line
 
 - `Found, Fixed When The Writer Asked`: the three Save Destination radios were drawn staggered. The radio group's own style is made for a row: it centres its radios across the line and puts 24px after each one. The popup lays the group out as a column, so each radio was centred across the popup and pushed 12px to the left, and the three, being of different widths, stood 27px, 44px and 0px in from the "Save Destination:" title. The group now starts each radio at the left edge, with nothing after it. `src/components/toolbar/index.vue`.
