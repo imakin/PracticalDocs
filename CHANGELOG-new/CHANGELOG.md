@@ -1,3 +1,14 @@
+### The Save Status Popup Says "Saved at" Once
+
+- `Found, Fixed When The Writer Asked`: the popup's second row is a label, `Saved at:`, followed by the time of the last save. The time was written with the words the status button uses on its own, `Saved at {time}`, so after a save the row read "Saved at: Saved at 2 seconds ago", and the same each time the popup was opened and the time drawn again. Italian and Russian doubled their words the same way. The row now gives the label and then the time alone. `src/components/toolbar/index.vue`.
+- `What The Writer Sees`: "Saved at: 2 seconds ago" in the popup. The status button, which has no label, still says "Saved at 2 seconds ago".
+- `Not Changed`: how the time moves on, which is the entry The Time Since The Last Save Moves On.
+- `Test script`: `tests/e2e/save-status-saved-at.cdp.mjs` opens the popup with the mouse, chooses Local Storage, presses Save, and opens the popup again 8 s later. It reads the row as drawn. Before the fix 3 of its 6 checks fail; after, all 6 pass. Screenshot `tests/screenshots/save-status-saved-at.png`.
+
+  ```bash
+  npm run test:e2e:save-status-saved-at
+  ```
+
 ### Capitalize Starts A Word Only Where A Word Starts
 
 - `Found By The Test Track`: Capitalize started a new word after every character that was not a letter, and at the start of every run of text. So `don't` became `Don'T`, `3rd` became `3Rd`, `jum'at` became `Jum'At`, and a word with bold in the middle of it, `ja` + **`kar`** + `ta`, became `JaKarTa`. A word is now letters, the accent marks on them and digits; an apostrophe between two of those is inside the word, straight, curly or U+02BC. Each run is told the text before it in the same line, so a mark that starts or stops inside a word no longer starts one. `src/utils/text-case.js`, `src/extensions/text-case.js`.

@@ -87,12 +87,13 @@
               {{ t('save.network') }}
               {{ online ? t('save.online') : t('save.offline') }}
             </div>
+            <!--
+              The label says "Saved at:", so the time follows it alone. `save.savedAtText` is for the
+              status button, which has no label; used here it read "Saved at: Saved at 2 seconds ago".
+            -->
             <div>
               {{ t('save.savedAt') }}
-              <span
-                v-if="savedAt"
-                v-text="t('save.savedAtText', { time: timeAgo(savedAt) })"
-              ></span>
+              <span v-if="savedAt" v-text="timeAgo(savedAt)"></span>
               <span v-else v-text="t('save.unsaved')"></span>
             </div>
             <div class="pdoc-document-button-container" style="display: flex; gap: 6px;">
