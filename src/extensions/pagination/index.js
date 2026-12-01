@@ -1993,7 +1993,21 @@ class PaginationDriver {
       measured ??
       collectLines(this.view, geometry.host.getBoundingClientRect().top)
     const lastBottom = lines.length > 0 ? lines[lines.length - 1].bottom : 0
-    const sheets = Math.max(1, layout.sheetAt(lastBottom) + 1)
+    /**
+     * And every sheet a page break opened, whether or not anything after the break has text yet.
+     *
+     * The lines are text and media only, so a page break at the end of the document followed by an
+     * empty line, or by a new Markdown Block whose source is still empty, left no line on the sheet
+     * the break opens. The solver had placed the break - the spacer was there and the caret sat at
+     * the top of the next column - but the count stopped at the last line of text, so that sheet was
+     * not drawn: the caret and the new block hung below the last sheet on the grey, until the block
+     * was rendered with text for the first time. Print starts that page all the same.
+     */
+    let lastOpened = 0
+    for (const sheet of layout.opens.values()) {
+      lastOpened = Math.max(lastOpened, sheet)
+    }
+    const sheets = Math.max(1, layout.sheetAt(lastBottom) + 1, lastOpened + 1)
     geometry.host.style.setProperty(
       '--pdoc-page-total-height',
       `${Math.round(layout.bottom(sheets - 1) / geometry.scale)}px`,

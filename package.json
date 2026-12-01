@@ -131,7 +131,8 @@
     "test:e2e:template-placeholder-help": "node tests/e2e/template-placeholder-help.cdp.mjs",
     "test:e2e:cross-reference-targets": "node tests/e2e/cross-reference-targets.cdp.mjs",
     "test:unit:reference-targets": "node --test tests/unit/reference-targets.test.mjs",
-    "test:e2e:floating-contents-room": "node tests/e2e/floating-contents-room.cdp.mjs"
+    "test:e2e:floating-contents-room": "node tests/e2e/floating-contents-room.cdp.mjs",
+    "test:e2e:sheet-after-last-break": "node tests/e2e/sheet-after-last-break.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

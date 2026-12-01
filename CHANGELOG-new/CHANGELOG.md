@@ -1,3 +1,12 @@
+### A Page Break At The End Draws The Page It Opens At Once
+
+- `Found By The README Session, Fixed`: after a page break at the end of the document, the line after it - and a new Markdown Block put there - hung below the last sheet on the grey until something with text was written after the break. The engine counted the sheets to draw from the last line of text it measured, and an empty line or a Markdown Block whose source is still empty has none, although the break had been placed and the caret stood at the top of the next column. The count now takes in every sheet a page break opened. The PDF already started that page, so the screen now shows what is printed. `src/extensions/pagination/index.js`.
+- `Test script`: `tests/e2e/sheet-after-last-break.cdp.mjs` types a line, makes the break with Ctrl+Enter and the block with the Home tab's Markdown Block button, writes the block's source and renders it, and measures the sheets and where the empty line and the block lie against them. Before the fix 5 of its 15 checks failed; after it, all 15 pass. Screenshots `tests/screenshots/sheet-after-last-break-empty-line.png`, `sheet-after-last-break-markdown-block.png`.
+
+  ```bash
+  npm run test:e2e:sheet-after-last-break
+  ```
+
 ### The Floating Contents Never Lies Over The Page
 
 - `Found By The Test Session, Fixed As The Writer Chose`: the floating contents, its toggle and the back-to-top button sat in the right-hand corner of the page area without regard to where the page was, so they were clear of it only while the grey beside the page was wider than the panel. At 100% zoom on A4 the panel covered the right edge of the page in every window narrower than about 1400px, at 1600px from 130% zoom on, after "auto width", with the outline sidebar open, beside a landscape section at 1440 and 1600px, and over the page in web layout; below about 940px the two buttons did too. The entry that said it never went inside a sheet held only for wide windows. `src/components/container/page.vue`.
