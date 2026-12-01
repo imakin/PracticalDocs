@@ -25,9 +25,14 @@
           />
         </t-select>
       </div>
+      <!--
+        Renders the Open & Load dialog only; its button, and Save to JSON, were dropped. It sits
+        outside the Home menu's block: Open Document... in the save status popup opens it from
+        whichever menu is shown, and inside that block it did not exist on any other menu. The dialog
+        is teleported to the editor container, so it adds nothing to the toolbar.
+      -->
+      <menus-toolbar-base-open-json v-if="!disableMenu('open-json')" />
       <template v-if="currentMenu === 'base'">
-        <!-- Renders the Open & Load dialog only; its button, and Save to JSON, were dropped. -->
-        <menus-toolbar-base-open-json v-if="!disableMenu('open-json')" />
         <div class="pdoc-virtual-group">
           <menus-toolbar-base-undo />
           <menus-toolbar-base-redo />

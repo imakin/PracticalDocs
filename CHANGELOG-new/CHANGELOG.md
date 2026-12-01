@@ -1,3 +1,13 @@
+### Open Document... Opens The Dialog From Every Tab
+
+- `Found By The Floating Contents Session, Fixed When The Writer Asked`: Open Document... in the save status popup did nothing while any ribbon tab other than Home was shown: Insert, Table, Tools, Page, View or Export. The Open & Load dialog was rendered inside the Home tab's block, of the ribbon and of the classic toolbar alike, so on every other tab it did not exist. The press was remembered all the same, and going back to Home later brought the dialog up on its own. The dialog now sits outside the tab blocks. `src/components/toolbar/ribbon.vue`, `src/components/toolbar/classic.vue`.
+- `What The Writer Sees`: Open Document... opens the dialog whichever tab or classic menu is shown, and nothing comes up unasked on Home. The ribbon is unchanged: the dialog is drawn over the editor, never in the ribbon, and every tab's groups were measured at the same places and sizes before and after.
+- `Test script`: `tests/e2e/open-dialog-every-tab.cdp.mjs` presses Open Document... with the mouse on each of the seven tabs and closes the dialog with its Close button. It opens a document file through From Local File with the Table tab shown, saves to the test's own storage server and opens that document from the server list with the View tab shown, and opens the dialog from the classic toolbar's Insert menu. It saves only under its own name, `pdoc-open-dialog-every-tab`, read from the popup's File Name field first, and deletes that document before the run and on every way out. Before the fix 11 of its checks fail and nothing is saved; after, all 35 pass. Screenshot `tests/screenshots/open-dialog-every-tab.png`.
+
+  ```bash
+  npm run test:e2e:open-dialog-every-tab
+  ```
+
 ### The Time Since The Last Save Moves On, And Showing It Leaves Nothing Running
 
 - `Found, Fixed When The Writer Asked`: the save status button and the popup show how long ago the document was saved. The words came from a helper the toolbar's template calls on every redraw, and each call made a new timer of 30 s that nothing ever stopped: two more timers with every redraw (measured: 9 became 49 after twenty clicks on the status button). The words moved on only when one of those timers fired, so with the popup open "2 seconds ago" stood for 30 s and then jumped to "32 seconds ago". There is now one clock for the editor, ticking once a second from the first time a time is shown, and the words for each time are worked out from it once, so a redraw starts nothing. `src/utils/time-ago.js`.

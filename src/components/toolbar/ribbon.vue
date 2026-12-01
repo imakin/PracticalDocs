@@ -13,9 +13,14 @@
     </div>
     <toolbar-scrollable ref="scrollableRef" class="pdoc-scrollable-container">
       <div class="pdoc-ribbon-container">
+        <!--
+          Renders the Open & Load dialog only; its button, and Save to JSON, were dropped. It sits
+          outside the Home tab's block: Open Document... in the save status popup opens it from
+          whichever tab is shown, and inside that block it did not exist on any other tab. The dialog
+          is teleported to the editor container, so it adds nothing to the ribbon.
+        -->
+        <menus-toolbar-base-open-json v-if="!disableMenu('open-json')" />
         <template v-if="currentMenu === 'base'">
-          <!-- Renders the Open & Load dialog only; its button, and Save to JSON, were dropped. -->
-          <menus-toolbar-base-open-json v-if="!disableMenu('open-json')" />
           <div class="pdoc-virtual-group">
             <div class="pdoc-virtual-group-row">
               <menus-toolbar-base-undo />

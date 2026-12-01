@@ -124,7 +124,8 @@
     "test:e2e:markdown-code-last-line": "node tests/e2e/markdown-code-last-line.cdp.mjs",
     "test:e2e:save-status-saved-at": "node tests/e2e/save-status-saved-at.cdp.mjs",
     "test:e2e:save-destination-radios": "node tests/e2e/save-destination-radios.cdp.mjs",
-    "test:e2e:save-status-time-moves-on": "node tests/e2e/save-status-time-moves-on.cdp.mjs"
+    "test:e2e:save-status-time-moves-on": "node tests/e2e/save-status-time-moves-on.cdp.mjs",
+    "test:e2e:open-dialog-every-tab": "node tests/e2e/open-dialog-every-tab.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
