@@ -1,3 +1,9 @@
+### A Homepage: The Same Features, With Room For The Story
+
+- `Asked For By The User`, as the second half of the README work: a static page, `docs/index.html` with its own `docs/style.css`, that presents PracticalDocs to someone who has never seen it. It opens with the editor, gives the first principle - no uncontrollable element - a section of its own with what it changed (margins as real blocks, the caption a table no longer writes, the contents' tree lines, the Markdown block with no bar), shows the features one at a time beside the pictures the README uses, compares it with Umo Editor, and says how to get it running.
+- `No Build, Nothing Fetched`: plain HTML and CSS, no script, no web fonts, and no copies of the pictures: it uses `docs/assets/` beside it, so it can be served as it is, by GitHub Pages from `/docs` or by any static server. 18 KB of its own, plus the 1.5 MB of pictures it shares with the README.
+- `Checked`: rendered in a private browser that could reach no network host, at 1280 px and at a 390 px phone width. Every picture loads, nothing is wider than the screen, and on the phone the features stack into one column and the comparison becomes one card per row.
+
 ### The README Shows The Editor, In Pictures Taken From The App
 
 - `Asked For By The User`: a README that makes the project inviting to someone seeing it for the first time, with screenshots and animations of the real app and very short text. `README.md` opens with the editor itself, gives the first principle - no uncontrollable element - a section of its own, and then shows one feature at a time: real pages, a profile as a stylesheet, numbering and cross references, the contents with page numbers, sections, the PDF, Markdown blocks that keep their source, and plain folders with the checksum and a second server. The install steps, the history and the licence are kept; how it differs from Umo Editor is now a table.
