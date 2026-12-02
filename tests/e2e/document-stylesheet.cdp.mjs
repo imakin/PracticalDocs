@@ -1,263 +1,50 @@
 /**
- * A saved document must carry its own stylesheet, and loading it back must not import that CSS as
+ * A saved document carries its own stylesheet, and opening it again does not import that CSS as
  * document text.
  *
  * Profiles are no longer written into every block as an inline style; a block carries the profile's
  * class and the stored file carries the generated rules. That makes the file small and hand-editable,
  * and it renders on its own from the folder. The risk this guards is the mirror image: a stylesheet
- * that reaches the parser becomes a paragraph of CSS at the top of the user's document.
+ * that reaches the parser becomes a paragraph of CSS at the top of the writer's document.
  *
- * Every save request is intercepted and answered locally, so the storage server is never written to.
+ * An earlier version built its document with `setContent`, caught the save request on its way out,
+ * and for "loading it back" stripped the stylesheet itself and fed the rest to `setContent`: the one
+ * step that has to keep the CSS out of the document, the Open path, never ran. Its old-format and
+ * own-profile documents were also fed straight to the editor. This one does what the writer does, with
+ * the mouse and the keyboard:
  *
- * The interception alone used to be the only guard, and it caught a save only while the browser's own
- * Server API URL happened to end in `api/documents/save`; the second Server API URL was not looked at.
- * Now the editor is also pointed at an address under `.invalid`, a name reserved never to resolve,
- * with the second Server API URL emptied, so a save the interception missed fails rather than reaching
- * anyone's server. Everything in localStorage is put back at the end.
+ * - a chapter, a section, a sentence and a figure caption typed and given Title 1, Title 2, Normal
+ *   (Text) and Figure with the profile cards; saved with the save popup's Save to the test's own storage server; the stored file
+ *   read back from the server: the stylesheet first, the blocks wrapped and carrying classes, no inline
+ *   profile style, no derived numbering attribute;
+ * - New Document, and the saved document opened through the Open dialog: the text back, no CSS in it,
+ *   each block's profile recovered from its class, the numbers recomputed. The caption is there because
+ *   its profile is the one the editor cannot infer: a heading or a paragraph without a class is given
+ *   the first profile of its kind, a caption only gets Figure back from its class;
+ * - a document written in the old format (inline styles, derived attributes) and one that brings a
+ *   profile of its own, each opened through the Open dialog: the old one migrated, as a save of it
+ *   shows, and the new profile given its rule, its size and a card in the profile strip.
  *
- * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
+ * The two documents of other shapes are the test's own fixtures: no build today writes the old format,
+ * and a profile the browser has never seen is the point of the last one, so the test stores both on its
+ * own server before opening them the way the writer would. All three documents have names of their own
+ * and are removed before the run and on every way out; no other document is opened.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL. Per adr/0006 there is no built-in fallback.
  */
-import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { openEditor, request, required, sleep } from './lib/harness.mjs'
 
-import WebSocket from 'ws'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const SHOTS = path.join(__dirname, '..', 'screenshots')
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
-  }
-  return value
-}
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version?.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
-  process.exit(1)
-}
-const { webSocketDebuggerUrl } = await version.json()
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 })
-const pending = new Map()
-const listeners = []
-await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej) })
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
-    return
-  }
-  listeners.forEach((fn) => fn(msg))
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
-  })
-
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-
-// Never a server: `.invalid` is reserved never to resolve. It still ends in the path the
-// interception answers, so the saves the test reads are answered there.
-const NOWHERE = 'http://document-stylesheet.invalid/api/documents/save'
-// The whole of localStorage, put back as it was found; a list of keys would miss some.
-let storedBefore = null
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
-  }
-  return r.result.value
-}
-const finish = async (code) => {
-  if (storedBefore) {
-    // Frozen before it is put back: the page keeps running and would write again over the restore.
-    await evaluate(`(() => {
-      const si = Storage.prototype.setItem
-      localStorage.setItem = () => {}
-      localStorage.removeItem = () => {}
-      localStorage.clear = () => {}
-      Storage.prototype.clear.call(localStorage)
-      const saved = ${JSON.stringify(storedBefore)}
-      for (const [k, v] of Object.entries(saved)) si.call(localStorage, k, v)
-      return true
-    })()`).catch(() => {})
-  }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
-}
-let bailing = false
-const bailOut = async (error) => {
-  if (bailing) return
-  bailing = true
-  console.error('\nRESULT: FAILED -- unexpected error')
-  console.error(error?.stack || String(error))
-  await finish(1)
-}
-process.on('uncaughtException', bailOut)
-process.on('unhandledRejection', bailOut)
-
-await call('Page.enable', {}, sessionId)
-await call('Runtime.enable', {}, sessionId)
-
-const savePosts = []
-await call('Fetch.enable', { patterns: [{ urlPattern: '*api/documents/save*', requestStage: 'Request' }] }, sessionId)
-const corsHeaders = [
-  { name: 'Access-Control-Allow-Origin', value: '*' },
-  { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS, PUT, DELETE' },
-  { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
-  { name: 'Content-Type', value: 'application/json; charset=utf-8' },
-]
-listeners.push(async (msg) => {
-  if (msg.method !== 'Fetch.requestPaused' || msg.sessionId !== sessionId) return
-  const { requestId, request } = msg.params
-  if (request.method === 'POST') {
-    let body = null
-    try { body = JSON.parse(request.postData) } catch {}
-    savePosts.push(body)
-  }
-  await call('Fetch.fulfillRequest', {
-    requestId,
-    responseCode: request.method === 'OPTIONS' ? 204 : 200,
-    responseHeaders: corsHeaders,
-    body: Buffer.from(JSON.stringify({ success: true, message: 'intercepted' })).toString('base64'),
-  }, sessionId).catch(() => {})
-})
-
-// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
-// so the old one is marked and not taken for the new one.
-const waitForEditor = async () => {
-  for (let i = 0; i < 150; i += 1) {
-    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
-    await sleep(200)
-  }
-  await sleep(2000)
-}
-await waitForEditor()
-storedBefore = await evaluate(`(() => {
-  const o = {}
-  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
-  return o
-})()`)
-// Saves go to the address that is never a server, to it alone, and to a server rather than to
-// Local Storage, so a save issues the POST the interception answers.
-await evaluate(`(() => {
-  localStorage.removeItem('practicaldocs:server-url-2')
-  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
-  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
-  window.__pdocOldPage = true
-  return true
-})()`)
-await call('Page.reload', {}, sessionId)
-await waitForEditor()
-const wired = await evaluate(`(() => {
-  let el = document.querySelector('.ProseMirror')
-  while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
-  while (inst) {
-    const p = inst.provides || {}
-    if (p.editor?.value?.state) { window.__p = p; window.__ed = p.editor.value; break }
-    inst = inst.parent
-  }
-  if (!window.__ed) return 'NO_EDITOR'
-  return typeof window.__p.saveContent === 'function' ? 'OK' : 'NO_SAVE_CONTENT'
-})()`)
-assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
-
-const failures = []
-const check = (label, condition, detail) => {
-  console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!condition) failures.push(label)
-}
-const shoot = async (name) => {
-  const shot = await call('Page.captureScreenshot', { format: 'png' }, sessionId)
-  await mkdir(SHOTS, { recursive: true })
-  await writeFile(path.join(SHOTS, `document-stylesheet-${name}.png`), Buffer.from(shot.data, 'base64'))
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DOC = 'pdoc-test-document-stylesheet'
+const LEGACY_DOC = 'pdoc-test-document-stylesheet-legacy'
+const OWN_PROFILE_DOC = 'pdoc-test-document-stylesheet-own-profile'
+const removeOwnDocuments = async () => {
+  for (const name of [DOC, LEGACY_DOC, OWN_PROFILE_DOC]) await request('DELETE', `${STORAGE}/api/documents/${name}`).catch(() => null)
 }
 
-console.log('\nCase A: a saved document carries its stylesheet and its blocks carry classes')
-await evaluate(`(() => {
-  window.__ed.commands.setContent({ type: 'doc', content: [
-    { type: 'heading', attrs: { level: 1, numberingProfileId: 'profile-h1' }, content: [{ type: 'text', text: 'PENDAHULUAN' }] },
-    { type: 'heading', attrs: { level: 2, numberingProfileId: 'profile-h2' }, content: [{ type: 'text', text: 'Latar Belakang' }] },
-    { type: 'paragraph', attrs: { numberingProfileId: 'profile-paragraph' }, content: [{ type: 'text', text: 'Kalimat isi dokumen.' }] } ] })
-  window.__ed.commands.syncDocumentReferences()
-  return true
-})()`)
-await sleep(1200)
-savePosts.length = 0
-await evaluate(`window.__p.saveContent(false)`)
-for (let i = 0; i < 40; i += 1) { if (savePosts.some(Boolean)) break; await sleep(200) }
-await shoot('case-a-saved')
-
-const saved = savePosts.find(Boolean)
-check('a save POST was issued', Boolean(saved), `${savePosts.length} POST(s)`)
-const storedHtml = String(saved?.html || '')
-check('the stored document opens with the generated stylesheet', /^<style data-pdoc-profiles>/.test(storedHtml), storedHtml.slice(0, 40))
-check('the stylesheet defines the counters', storedHtml.includes('counter-reset'), 'counter-reset present')
-check('the blocks are wrapped in the scope element', storedHtml.includes('<div class="pdoc-document">'))
-check('blocks carry their profile class', /<h1[^>]*class="[^"]*pdoc-profile-h1/.test(storedHtml))
-check('no block carries an inline profile style', !/<(h1|h2|p)[^>]*\sstyle="/.test(storedHtml), 'no style= on blocks')
-check('the derived numbering attributes are gone', !/data-reference-number|data-number-style|data-number-template|data-numbering-profile-id/.test(storedHtml))
-check('the stable reference id survives', /data-reference-id="/.test(storedHtml))
-
-console.log('\nCase B: loading it back restores the document without importing the CSS')
-const reloaded = await evaluate(`(async () => {
-  // The dev server's base path is not fixed, so resolve the module against the page itself rather
-  // than guessing a root-relative path.
-  // location.pathname has no trailing slash, so a relative URL would drop the base segment.
-  const p = location.pathname
-  const base = location.origin + (p.endsWith('/') ? p : p + '/')
-  const bases = [base + 'src/utils/profile-stylesheet.js',
-                 location.origin + '/src/utils/profile-stylesheet.js']
-  let mod = null
-  for (const url of bases) {
-    try { mod = await import(url); break } catch {}
-  }
-  if (!mod) throw new Error('could not load profile-stylesheet.js from ' + JSON.stringify(bases))
-  const body = mod.extractDocumentHtml(${JSON.stringify(storedHtml)})
-  window.__ed.commands.setContent(body)
-  window.__ed.commands.syncDocumentReferences()
-  await new Promise((r) => setTimeout(r, 1200))
-  const out = []
-  window.__ed.state.doc.descendants((n) => {
-    if (['heading', 'paragraph'].includes(n.type.name)) {
-      out.push({ type: n.type.name, profile: n.attrs.numberingProfileId, label: n.attrs.referenceLabel })
-    }
-  })
-  return {
-    text: window.__ed.state.doc.textContent,
-    nodes: out,
-    numbers: [...document.querySelectorAll('.pdoc-heading-number')].map((n) => n.innerText),
-  }
-})()`)
-await shoot('case-b-reloaded')
-
-check('the document text survives the round trip', reloaded.text.includes('Kalimat isi dokumen.'), JSON.stringify(reloaded.text.slice(0, 60)))
-check('no CSS was imported as document text', !/counter-reset|pdoc-count-|font-variant-numeric/.test(reloaded.text), JSON.stringify(reloaded.text.slice(0, 60)))
-check('the profile is recovered from the class alone', reloaded.nodes.find((n) => n.type === 'heading')?.profile === 'profile-h1', JSON.stringify(reloaded.nodes.map((n) => n.profile)))
-check('the numbering is recomputed after the load', JSON.stringify(reloaded.numbers) === JSON.stringify(['BAB I\n', '1.1']), JSON.stringify(reloaded.numbers))
-
-console.log('\nCase C: a document written by the old format is migrated on sync')
-// Every block carries an inline style repeating its profile, an inner span repeating the font, and
-// the derived numbering attributes. None of that should survive contact with the editor: an inline
-// style beats the class, so a leftover would pin the document to its old look forever.
-const LEGACY = [
+// A document in the old format: every block repeats its profile inline, an inner span repeats the
+// font, and the derived numbering attributes are written out. None of it should survive the editor.
+const LEGACY_HTML = [
   '<h1 data-reference-id="heading-legacy1" data-reference-number="I" data-reference-label="BAB I"',
   ' data-numbering-profile-id="profile-h1" data-number-style="roman-upper" data-number-template="BAB {number}"',
   ' style="margin-bottom: 4em; font-size: 14pt; font-weight: bold; line-height: 1.5; text-align: center;">',
@@ -266,16 +53,12 @@ const LEGACY = [
   ' style="text-indent: 2em; margin-bottom: 0.25em; font-family: &quot;Times New Roman&quot;; font-size: 12pt; text-align: justify;">',
   '<span style="font-family: &quot;Times New Roman&quot;; font-size: 12pt;">Kalimat lama.</span></p>',
 ].join('')
-
-// The profiles this fixture's inline styles are the old form of. Set here rather than assumed: the
-// migration only strips an inline value that matches the block's profile, so without this the case
-// measures whatever profiles the browser happened to have stored - and it failed the day the user's
-// own `Normal (Text)` had no font family, because `font-family: Times New Roman` then read as a
-// deliberate override and was correctly kept.
-const ASSUMED = [
+// The profiles those inline styles are the old form of. The migration strips an inline value only
+// where it matches the block's profile, so the document carries them rather than trusting the browser.
+const LEGACY_PROFILES = [
   {
     id: 'profile-h1', name: 'Title 1 (H1)', enabled: true, style: 'roman-upper',
-    template: `BAB {number}${String.fromCharCode(10)}`, targetType: 'heading', level: 1,
+    template: 'BAB {number}\n', targetType: 'heading', level: 1,
     fontFamily: '', fontSize: '14pt', fontWeight: 'bold', lineHeight: '1.5',
     marginBottom: '4em', indent: 0, textAlign: 'center',
   },
@@ -286,117 +69,229 @@ const ASSUMED = [
     marginBottom: '0.25em', indent: 1, textAlign: 'justify',
   },
 ]
-
-const migrated = await evaluate(`(async () => {
-  window.__ed.commands.setNumberingConfig({ profiles: ${JSON.stringify(ASSUMED)} })
-  await new Promise((r) => setTimeout(r, 800))
-  window.__ed.commands.setContent(${JSON.stringify(LEGACY)})
-  window.__ed.commands.syncDocumentReferences()
-  await new Promise((r) => setTimeout(r, 1500))
-  window.__ed.commands.syncDocumentReferences()
-  await new Promise((r) => setTimeout(r, 1000))
-  const html = window.__ed.getHTML()
-  const p = document.querySelector('.ProseMirror p')
-  const cs = p ? getComputedStyle(p) : null
-  return {
-    html,
-    text: window.__ed.state.doc.textContent,
-    rendered: cs ? { fontSize: cs.fontSize, fontFamily: cs.fontFamily, textIndent: cs.textIndent, textAlign: cs.textAlign } : null,
-    numbers: [...document.querySelectorAll('.pdoc-heading-number')].map((n) => n.innerText),
-  }
-})()`)
-await shoot('case-c-migrated')
-
-check('the block inline styles are gone', !/<(h1|p)[^>]*\sstyle="/.test(migrated.html), migrated.html.slice(0, 80))
-check('the font is no longer repeated on an inner span', !/<span[^>]*style="[^"]*font/.test(migrated.html))
-check('the derived numbering attributes are gone', !/data-reference-number|data-reference-label|data-number-style|data-number-template|data-numbering-profile-id/.test(migrated.html))
-check('the profile class replaced them', /class="pdoc-profile-h1"/.test(migrated.html) && /class="pdoc-profile-paragraph"/.test(migrated.html))
-check('the stable reference ids survive', (migrated.html.match(/data-reference-id="/g) || []).length === 2)
-check('the text is untouched', migrated.text.includes('Kalimat lama.'), JSON.stringify(migrated.text))
-check('the paragraph still renders with its profile font and indent',
-  migrated.rendered?.fontSize === '16px' &&
-  /Times New Roman/.test(migrated.rendered?.fontFamily || '') &&
-  migrated.rendered?.textIndent === '32px' &&
-  migrated.rendered?.textAlign === 'justify',
-  JSON.stringify(migrated.rendered))
-// The label comes from the profile, whose template ends in a newline, not from the legacy
-// data-number-template the fixture carried. That the newline is back is the point.
-check('the numbering still renders, recomputed from the profile', JSON.stringify(migrated.numbers) === JSON.stringify(['BAB I\n']), JSON.stringify(migrated.numbers))
-
-console.log('\nCase D: a document brings its own profiles, and they reach the stylesheet')
-// Opening a document used to write its profiles straight into the extension's storage, which left the
-// generated stylesheet holding the defaults from when the editor was created. A profile the document
-// defined then had no CSS rule at all, and its blocks fell back to the browser's own sizes: a heading
-// on a 14pt profile rendered at 35px. Only editing that profile afterwards brought the rule into
-// existence, which is why the size appeared to change in the wrong direction.
+// A document with a profile of its own, which the browser has never seen.
 const CUSTOM = {
   id: 'profile-custom-heading', name: 'Chapter Title', enabled: false, style: 'numeric',
   template: '', targetType: 'heading', level: 1, fontSize: '14pt', fontWeight: 'bold',
   lineHeight: '1.5', textAlign: 'center', indent: 0,
 }
-const loaded = await evaluate(`(async () => {
-  localStorage.removeItem('practicaldocs:profiles')
-  const snapshot = {
-    format: 'umodoc', formatVersion: 1, editorVersion: '11.0.4',
-    savedAt: new Date().toISOString(),
-    document: { title: 'profil-dokumen' },
-    content: { type: 'doc', content: [
-      { type: 'heading', attrs: { level: 1, numberingProfileId: ${JSON.stringify(CUSTOM.id)} },
-        content: [{ type: 'text', text: 'JUDUL BAB' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'Isi.' }] },
-    ] },
-    page: JSON.parse(JSON.stringify(window.__p.page.value)),
-    profiles: [${JSON.stringify(CUSTOM)}],
+const OWN_PROFILE_HTML = '<h1 class="pdoc-profile-custom-heading">JUDUL BAB</h1><p>Isi.</p>'
+
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
+  process.exit(1)
+}
+await removeOwnDocuments()
+
+const t = await openEditor({ name: 'document-stylesheet', defaultProfiles: true, serverUrl: `${STORAGE}/api/documents/save` })
+t.atExit(removeOwnDocuments)
+const { evaluate, click, clickAt, type, key, check, byText } = t
+
+// ---------------------------------------------------------------------------------------------
+// Controls, found by the words on them the way the writer finds them.
+// ---------------------------------------------------------------------------------------------
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
+const ribbonTab = (name) => byText('.pdoc-ribbon-tabs-item', name)
+const profileCard = (name) =>
+  `[...document.querySelectorAll('.pdoc-heading-container .card')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().startsWith(${JSON.stringify(name)}))`
+const STATUS = `[...document.querySelectorAll('button')].find((el) => el.offsetParent && /^(Unsaved|Saved)/.test((el.textContent || '').trim()))`
+const FILE_NAME = `[...document.querySelectorAll('.pdoc-server-url-field')].find((el) => el.offsetParent && (el.querySelector('.pdoc-server-url-label')?.textContent || '').startsWith('File Name'))?.querySelector('input')`
+const dialogButton = (header, text) => `(() => {
+  const head = [...document.querySelectorAll('[class*="dialog__header"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(header)}))
+  let box = head
+  const find = (el) => [...el.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(text)})
+  while (box && !find(box)) box = box.parentElement
+  return box ? find(box) : null
+})()`
+const rowButton = (name) => `(() => {
+  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(name)}))
+  return row ? [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open Document') : null
+})()`
+const block = (text) =>
+  `[...document.querySelectorAll('.pdoc-page-content p, .pdoc-page-content h1, .pdoc-page-content h2')].find((el) => (el.textContent || '').includes(${JSON.stringify(text)}))`
+
+const until = async (expression, { tries = 40, every = 300 } = {}) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(every)
   }
-  await window.__p.openDocumentFile(snapshot, { skipConfirmation: true })
-  await new Promise((r) => setTimeout(r, 3000))
+  return false
+}
+const messages = () => evaluate(`[...document.querySelectorAll('[class*="message"]')].filter((el) => el.offsetParent).map((el) => (el.textContent || '').trim()).filter(Boolean)`)
+const newMessage = async (before) => {
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(500)
+    const text = (await messages()).find((m) => !before.includes(m) && !/saving/i.test(m))
+    if (text) return text
+  }
+  return ''
+}
+const openStatusPopup = async () => {
+  await click('the save status button', STATUS)
+  await until(button('Open Document...'))
+}
+const saveAs = async (name) => {
+  await openStatusPopup()
+  const spot = await t.centreOf(FILE_NAME)
+  await clickAt(spot.x, spot.y, { clickCount: 3 })
+  await type(name)
+  await sleep(300)
+  const before = await messages()
+  await click('Save', button('Save'))
+  const said = await newMessage(before)
+  await clickAt(1500, 600)
+  await sleep(600)
+  return said
+}
+const newDocument = async () => {
+  await openStatusPopup()
+  await click('New Document', button('New Document'))
+  await sleep(600)
+  await click('the confirmation', dialogButton('Create New Document?', 'New Document'))
+  await sleep(1500)
+}
+const openFromServer = async (name, waitFor) => {
+  await openStatusPopup()
+  await click('Open Document...', button('Open Document...'))
+  if (!(await until(rowButton(name), { tries: 30 }))) return false
+  await click(`the row of ${name}`, rowButton(name))
+  await sleep(900)
+  if (await evaluate(`!!(${dialogButton('Replace the current document?', 'Open Document')})`)) {
+    await click('the confirmation', dialogButton('Replace the current document?', 'Open Document'))
+  }
+  const opened = await until(waitFor)
+  await t.waitForLayout()
+  return opened
+}
+const storedHtml = async (name) => {
+  const r = await request('GET', `${STORAGE}/api/documents/load?id=${name}`)
+  return r.status === 200 ? JSON.parse(r.body).document?.html || '' : ''
+}
+const storeFixture = (name, html, profiles) =>
+  request('POST', `${STORAGE}/api/documents/save`, JSON.stringify({ id: name, filename: name, title: name, html, profiles, pageSettings: null }))
+
+// What the editor holds and shows. Read, never written.
+const look = () => evaluate(`(() => {
+  const nodes = []
+  window.__ed?.state.doc.descendants((n) => {
+    if (['heading', 'paragraph'].includes(n.type.name) && n.textContent) nodes.push({ type: n.type.name, text: n.textContent, profile: n.attrs.numberingProfileId })
+  })
+  const p = [...document.querySelectorAll('.pdoc-page-content p')].find((el) => el.textContent.trim())
+  const cs = p ? getComputedStyle(p) : null
+  return {
+    text: window.__ed?.state.doc.textContent || '',
+    nodes,
+    numbers: [...document.querySelectorAll('.pdoc-page-content .pdoc-heading-number')].map((n) => n.innerText),
+    paragraph: cs ? { fontSize: cs.fontSize, fontFamily: cs.fontFamily, textIndent: cs.textIndent, textAlign: cs.textAlign } : null,
+  }
+})()`)
+const show = (x) => JSON.stringify(x)
+const CSS_TEXT = /counter-reset|pdoc-count-|font-variant-numeric|\{\s*[a-z-]+\s*:/
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase A: a saved document carries its stylesheet, and its blocks carry classes')
+
+await click('the empty page', `document.querySelector('.ProseMirror p')`)
+await type('PENDAHULUAN')
+await key('Enter')
+await type('Latar Belakang')
+await key('Enter')
+await type('Kalimat isi dokumen.')
+await key('Enter')
+await type('Diagram alir penelitian.')
+await sleep(400)
+await click('the Home tab of the ribbon', ribbonTab('Home'))
+await sleep(300)
+for (const [text, card] of [['PENDAHULUAN', 'Title 1 (H1)'], ['Latar Belakang', 'Title 2 (H2)'], ['Kalimat isi dokumen.', 'Normal'], ['Diagram alir penelitian.', 'Figure']]) {
+  await click(`"${text}"`, block(text))
+  await click(`the ${card} profile card`, profileCard(card))
+  await sleep(700)
+}
+await t.waitForLayout()
+const a0 = await look()
+console.log(`          ${show(a0)}`)
+const PROFILES = ['profile-h1', 'profile-h2', 'profile-paragraph', 'profile-figure']
+const NUMBERS = ['BAB I\n', '1.1', 'Figure 1.1']
+check('the four blocks carry the profiles chosen', JSON.stringify(a0.nodes.map((n) => n.profile)) === JSON.stringify(PROFILES), show(a0.nodes))
+check('and the numbers they ask for', JSON.stringify(a0.numbers) === JSON.stringify(NUMBERS), show(a0.numbers))
+const said = await saveAs(DOC)
+check('the save reached the test\'s own server', said.includes(DOC), said)
+const html = (await storedHtml(DOC)).trimStart()
+check('the stored file begins with the generated stylesheet', /^<style data-pdoc-profiles>/.test(html), html.slice(0, 40))
+check('the stylesheet defines the counters', html.includes('counter-reset'))
+check('the blocks are wrapped in the scope element', /<div class="pdoc-document">/.test(html))
+check('blocks carry their profile class', /<h1[^>]*class="[^"]*pdoc-profile-h1/.test(html) && /<p[^>]*class="[^"]*pdoc-profile-paragraph/.test(html))
+check('no block carries an inline profile style', !/<(h1|h2|p)[^>]*\sstyle="/.test(html))
+check('the derived numbering attributes are gone', !/data-reference-number|data-number-style|data-number-template|data-numbering-profile-id/.test(html))
+check('the stable reference ids survive', /data-reference-id="/.test(html))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase B: opened again through the Open dialog, without the CSS as text')
+
+await newDocument()
+check('New Document leaves nothing', (await look()).text.trim() === '')
+check('the saved document opens', await openFromServer(DOC, `document.querySelector('.pdoc-page-content h1 .pdoc-heading-number')`))
+const b = await look()
+console.log(`          ${show(b)}`)
+check('the text is back', b.text.includes('PENDAHULUAN') && b.text.includes('Latar Belakang') && b.text.includes('Kalimat isi dokumen.'), show(b.text.slice(0, 80)))
+check('no CSS was opened as document text', !CSS_TEXT.test(b.text) && b.nodes.length === 4, show(b.nodes))
+check('each block\'s profile came back from its class, the caption\'s Figure too', JSON.stringify(b.nodes.map((n) => n.profile)) === JSON.stringify(PROFILES), show(b.nodes))
+check('the numbers are recomputed', JSON.stringify(b.numbers) === JSON.stringify(NUMBERS), show(b.numbers))
+await t.shoot('document-stylesheet-reopened.png')
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase C: a document in the old format opens migrated')
+
+check('the old-format document is on the test\'s own server', (await storeFixture(LEGACY_DOC, LEGACY_HTML, LEGACY_PROFILES)).status === 200)
+await newDocument()
+check('it opens through the Open dialog', await openFromServer(LEGACY_DOC, `document.querySelector('.pdoc-page-content h1')`))
+const c = await look()
+console.log(`          ${show(c)}`)
+check('its text is untouched', c.text.includes('PENDAHULUAN') && c.text.includes('Kalimat lama.'), show(c.text))
+check('the paragraph renders with its profile\'s font and indent',
+  c.paragraph?.fontSize === '16px' && /Times New Roman/.test(c.paragraph?.fontFamily || '') && c.paragraph?.textIndent === '32px' && c.paragraph?.textAlign === 'justify',
+  show(c.paragraph))
+check('the number is recomputed from the profile, line break and all', JSON.stringify(c.numbers) === JSON.stringify(['BAB I\n']), show(c.numbers))
+const resaved = await saveAs(LEGACY_DOC)
+check('saved again', resaved.includes(LEGACY_DOC), resaved)
+const migrated = await storedHtml(LEGACY_DOC)
+check('the stored blocks carry no inline style', !/<(h1|p)[^>]*\sstyle="/.test(migrated), migrated.slice(0, 120))
+check('the font is no longer repeated on an inner span', !/<span[^>]*style="[^"]*font/.test(migrated))
+check('the derived numbering attributes are gone', !/data-reference-number|data-reference-label|data-number-style|data-number-template|data-numbering-profile-id/.test(migrated))
+check('the profile classes replaced them', /class="pdoc-profile-h1"/.test(migrated) && /class="pdoc-profile-paragraph"/.test(migrated))
+check('the stable reference ids survive', (migrated.match(/data-reference-id="(heading|paragraph)-legacy1"/g) || []).length === 2)
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase D: a document that brings a profile of its own gets its rule, its size and its card')
+
+check('the own-profile document is on the test\'s own server', (await storeFixture(OWN_PROFILE_DOC, OWN_PROFILE_HTML, [CUSTOM])).status === 200)
+await newDocument()
+check('it opens through the Open dialog', await openFromServer(OWN_PROFILE_DOC, `document.querySelector('.pdoc-page-content h1')`))
+const d = await evaluate(`(() => {
   const sheet = document.querySelector('style[data-pdoc-profile-styles]')
-  const rules = ((sheet ? sheet.textContent : '').match(/pdoc-profile-[a-z0-9-]+(?= \{)/g) || [])
+  const rules = ((sheet ? sheet.textContent : '').match(/pdoc-profile-[a-z0-9-]+(?= \\{)/g) || [])
   const used = new Set()
   document.querySelectorAll('.ProseMirror [class*=pdoc-profile-]').forEach((n) => {
     const c = [...n.classList].find((x) => x.startsWith('pdoc-profile-'))
     if (c) used.add(c)
   })
-  const heading = document.querySelector('.ProseMirror h1')
+  const heading = document.querySelector('.pdoc-page-content h1')
   return {
     rules,
     withoutRule: [...used].filter((c) => !rules.includes(c)),
     headingClass: heading ? [...heading.classList].find((c) => c.startsWith('pdoc-profile-')) : null,
     headingSize: heading ? getComputedStyle(heading).fontSize : null,
+    cards: [...document.querySelectorAll('.pdoc-heading-container .card .title')].map((n) => (n.textContent || '').trim()),
   }
 })()`)
-await shoot('case-d-document-profiles')
+console.log(`          ${show({ ...d, rules: d.rules.length })}`)
+check('the document\'s own profile has a rule', d.rules.includes('pdoc-profile-custom-heading'), show(d.rules))
+check('no block is left without a rule for its class', d.withoutRule.length === 0, show(d.withoutRule))
+check('the heading carries that profile and renders at its 14pt', d.headingClass === 'pdoc-profile-custom-heading' && d.headingSize === '18.6667px', `${d.headingClass} ${d.headingSize}`)
+check('and the profile strip offers its card without the dialog being opened', d.cards.includes('Chapter Title'), show(d.cards))
+await t.shoot('document-stylesheet-own-profile.png')
 
-check("the document's own profile has a rule", loaded.rules.includes('pdoc-profile-custom-heading'), JSON.stringify(loaded.rules))
-check('no block is left without a rule for its class', loaded.withoutRule.length === 0, JSON.stringify(loaded.withoutRule))
-check('the heading carries that profile class', loaded.headingClass === 'pdoc-profile-custom-heading', String(loaded.headingClass))
-// 14pt is 18.667px. The browser's own h1 is 2em, which is where the 35px came from.
-check('the heading renders at the size the profile asks for', loaded.headingSize === '18.6667px', String(loaded.headingSize))
-
-// The block gallery in the toolbar reads the profile list once when it mounts. Opening a document
-// replaces that list, and nothing told the gallery, so it went on offering the built-in profiles: the
-// document's own profile was missing from the picker until the Profiles dialog was opened and closed.
-const gallery = await evaluate(`(() => {
-  const container = document.querySelector('.pdoc-toolbar-headding')
-  if (!container) return { found: false }
-  return {
-    found: true,
-    names: [...container.querySelectorAll('.pdoc-heading-container .card .title')]
-      .map((n) => (n.textContent || '').trim()),
-  }
-})()`)
-check('the toolbar block gallery is present', gallery.found === true)
-check(
-  "the document's own profile is offered in the gallery without opening the dialog",
-  (gallery.names || []).includes('Chapter Title'),
-  JSON.stringify(gallery.names),
-)
-
-console.log('\nscreenshots written to tests/screenshots/document-stylesheet-*.png')
-if (failures.length) {
-  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
-  failures.forEach((f) => console.log(`  - ${f}`))
-  await finish(1)
-}
-console.log('\nRESULT: PASSED -- the stored document carries its own stylesheet and loads back cleanly.')
-await finish(0)
+await t.done('the stored document carries its own stylesheet, and it opens back without it as text.')

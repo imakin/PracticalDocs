@@ -1,3 +1,13 @@
+### document-stylesheet Saves And Opens Through The Real Controls
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test's claim is that opening a stored document does not import its stylesheet as document text, and for "loading it back" it stripped the stylesheet itself and fed the rest to `setContent`, so the Open path never ran. Its document came from `setContent`, its save request was caught on the way out, and its old-format and own-profile documents were fed straight to the editor.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a chapter, a section, a sentence and a figure caption typed and given Title 1, Title 2, Normal (Text) and Figure with the profile cards; saved with the save popup's Save to the test's own storage server, and the stored file read back (stylesheet first, blocks wrapped and carrying classes, no inline profile style, no derived numbering attribute, reference ids kept); New Document, and the document opened through the Open dialog (the text back, no CSS in it, every profile back from its class, the caption's Figure among them, the numbers recomputed); a document in the old format and one bringing a profile of its own, both the test's fixtures on its own server, each opened through the Open dialog (the old one renders with its profile's font and indent and is stored migrated when saved again; the new profile gets its rule, its 14pt and its card in the profile strip).
+- `Checked`: 33 of 33 on HEAD, twice. Two breaks made on purpose in a copy of HEAD were each caught: the save not composing the stylesheet (3 fail), and a block's profile not read back from its class (2 fail: the caption comes back without Figure and loses "Figure 1.1"). That second break broke nothing until the caption was added, rightly: the editor gives a heading or a paragraph without a class the first profile of its kind, so only a caption depends on the class. One break still breaks nothing, rightly: opening a stored document without stripping its stylesheet, because ProseMirror's parser ignores `<style>` elements on its own; the strip in `open-json.vue` is a second guard today, and the check keeps the outcome either way.
+
+  ```bash
+  npm run test:stack -- run document-stylesheet
+  ```
+
 ### profile-save Edits, Saves And Opens Through The Real Controls
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test caught the save request on its way out, wrote an edited value straight into the live profile object, and never opened what it saved. Its sibling `test-clean-state-load` claimed that a document opened in a browser holding other profiles is numbered with its own, and checked it in Node without ever opening the document in an editor.
