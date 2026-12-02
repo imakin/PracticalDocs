@@ -1,3 +1,15 @@
+### Spell Check Stays As The Writer Left It
+
+- `Asked For After 07`: with 07 the status bar's spell check button switches the page's spell check, but the choice lived only in the open page, so every reload brought it back on, and with it the browser's underlining of every word it does not know.
+- `Changed`: the choice is kept in this browser's localStorage, per editor (`practicaldocs:<editorKey>:spellcheck`), as the Markdown switch's is (09). It is written only once the writer has switched it; until then nothing is stored. `src/utils/spellcheck-mode.js`, `src/components/index.vue`.
+- `Not Changed`: the default. Spell check is on until the writer turns it off in this browser.
+- `For A Host`: `options.document.enableSpellcheck` keeps its two meanings - whether the button is offered, and that spell check starts on - but `true` no longer guarantees the page is spell checked: once the writer has turned it off in a browser, it stays off there, as with `enableMarkdown` (09). `false` still hides the button and leaves the page unchecked, whatever a browser holds.
+- `Test script`: `tests/e2e/spellcheck-toggle.cdp.mjs` gains Case D: the button turns spell check off, the page is reloaded, and the button and the page's effective `spellcheck` are still off; then on, reloaded, and on. Before the fix 9 of 11 checks pass - after the reload it was on again - and after, 11 of 11, three runs of three.
+
+  ```bash
+  npm run test:e2e:spellcheck-toggle
+  ```
+
 ### The Heading Numbers Are Moved With An Edit, Not Drawn Again
 
 - `Measured For The Writer`: the number or label before each labelled heading and paragraph is a widget, and the widgets were built from scratch for every view update - after every character typed and every click - by a walk of the whole document, every text node included. On a copy of the writer's thesis, with the CPU slowed four times: 4.6 ms of every character typed, and a walk of the same size after every click.

@@ -90,6 +90,7 @@ import { defaultPageNumberSettings } from '@/utils/page-numbering'
 import { ensureFontFamilyLoaded } from '@/utils/load-resource'
 import { getSelectionNode, getSelectionText } from '@/utils/selection'
 import { shortId } from '@/utils/short-id'
+import { spellcheckKey } from '@/utils/spellcheck-mode'
 import { getCurrentInstance } from 'vue'
 const { toBlob, toJpeg, toPng } = domToImage
 
@@ -156,15 +157,19 @@ const destroyed = ref(false)
 const typeWriterIsRunning = ref(false)
 /**
  * Whether the page is spell checked: one value for the whole editor, which the page reads and the
- * status bar button switches. It starts as the options say; `options.document.enableSpellcheck` also
- * decides whether the button is there at all, so it is never written.
+ * status bar button switches. It is on until the writer turns it off, and their choice is kept in this
+ * browser (`spellcheck-mode.js`), written only once they have made one. The host's
+ * `enableSpellcheck` decides whether the button is there at all; where it is `false` the page is not
+ * checked whatever is kept here, because the page reads both.
  *
  * Both used to read `enableSpellcheck` of the document state, but `useState('document')` returns a
  * ref of its own to every caller since it stopped persisting (`996ace0`). The button switched the
  * status bar's copy - and redrew itself as off - while the page went on reading the editor
  * component's, and stayed spell checked.
  */
-const spellcheck = ref(options.value.document?.enableSpellcheck !== false)
+const spellcheck = useStorage(spellcheckKey(options.value), true, undefined, {
+  writeDefaults: false,
+})
 
 const $toolbar = useState('toolbar', options)
 const $document = useState('document', options)

@@ -11,7 +11,11 @@
  * text and which the text inherits, so that is what is read: the effective `spellcheck` of the
  * ProseMirror element, as the browser answers it.
  *
- * Driven by the mouse: the button, clicked, then clicked again. localStorage is put back by the harness.
+ * The choice is kept in this browser, as the Markdown switch's is. Case D turns spell check off and
+ * reloads the page, and it is still off, on the button and in the page; then on, and reloaded, on.
+ *
+ * Driven by the mouse: the button, clicked, then clicked again, and the page reloaded. localStorage,
+ * where the choice is kept, is put back by the harness.
  *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
@@ -53,4 +57,20 @@ const on = await read()
 check('the button shows it on again', on.active, JSON.stringify(on))
 check('and the page is spell checked again', on.page === true, JSON.stringify(on))
 
-await t.done('the spell check button switches spell check in the page.')
+console.log('\nCase D: turned off, it stays off when the page is reloaded; turned on, it stays on')
+await click('the spell check button', BUTTON)
+await sleep(400)
+await t.reload()
+for (let i = 0; i < 30 && !(await read()).button; i += 1) await sleep(300)
+const reloadedOff = await read()
+check('after the reload the button still shows it off', reloadedOff.button && !reloadedOff.active, JSON.stringify(reloadedOff))
+check('and the page is still not spell checked', reloadedOff.page === false, JSON.stringify(reloadedOff))
+await click('the spell check button', BUTTON)
+await sleep(400)
+await t.reload()
+for (let i = 0; i < 30 && !(await read()).button; i += 1) await sleep(300)
+const reloadedOn = await read()
+check('turned on and reloaded, the button shows it on', reloadedOn.active, JSON.stringify(reloadedOn))
+check('and the page is spell checked', reloadedOn.page === true, JSON.stringify(reloadedOn))
+
+await t.done('the spell check button switches spell check in the page, and the choice outlasts a reload.')
