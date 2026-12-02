@@ -1,3 +1,9 @@
+### The Heading Numbers Are Moved With An Edit, Not Drawn Again
+
+- `Measured For The Writer`: the number or label before each labelled heading and paragraph is a widget, and the widgets were built from scratch for every view update - after every character typed and every click - by a walk of the whole document, every text node included. On a copy of the writer's thesis, with the CPU slowed four times: 4.6 ms of every character typed, and a walk of the same size after every click.
+- `Changed`: the widgets are kept in the plugin's state, moved along with each transaction, and built anew only after one that touched a labelled block - its label, its first marks, whether it is empty - or made one. A widget says nothing about any other block. The code that draws a widget is the same, moved out of the plugin into a function of its own. `src/extensions/document-references/index.js`.
+- `What The Writer Sees`: the same numbers and labels; a character typed costs about 5 ms less with the CPU slowed four times.
+
 ### Code Is Highlighted By One Plugin
 
 - `Found While Measuring`: the editor had two code highlighting plugins, `lowlight$` and `lowlight$1`. Tiptap's `extend()` copies every field of the extension it extends into the new one, and `this.parent` is then the same field of that extension; `CodeBlockLowlight`'s plugins are its parent's plus a highlighting plugin, and the code block, extended from it without naming its plugins, ran that function twice - as itself and as its own parent. Each plugin walks the whole document twice after every transaction, looking for code blocks whether there are any or not: on a copy of the writer's thesis, with the CPU slowed four times, 10.4 ms of every character typed, in a document with no code block. Both drew the same highlighting, which the view merged into one.
