@@ -1,3 +1,15 @@
+### Scrolling No Longer Rebuilds The Contents
+
+- `Found While Measuring, Fixed When Asked`: the TableOfContents extension rebuilt its heading store on every scroll event of the page. It read the position of every heading again - about 1300 on the writer's thesis - to work out which ones the page had scrolled past, and handed out a new list, so the contents block in the document rebuilt itself at the next transaction, which is usually the next click. On the thesis, with the CPU slowed four times, the first click after a scroll was followed by a task of 160 ms in which the editor could do nothing else.
+- `Changed`: the extension's scroll handler is replaced by one that only records where the page is (`storage.scrollPosition`). The store is rebuilt when the headings change, as before, and not when the page moves. `src/extensions/table-of-contents.js`.
+- `What The Writer Sees`: the same contents block and floating contents, with the same page numbers, before and after a scroll; the first click after a scroll is free 220 to 240 ms after it instead of 375 ms.
+- `For A Host`: the `isActive` and `isScrolledOver` of the entries `getTableOfContents()` returns no longer follow the scroll; they keep the values the last rebuild gave them. Nothing in the editor reads them - the document map draws no active row - and for a heading inside a table they were measured against the table cell, not the page.
+- `Test script`: `tests/e2e/contents-scroll.cdp.mjs` types six sections, makes their headings with the heading cards, inserts the contents with the Insert tab's Document Map button, scrolls the page with one wheel gesture, and checks that the heading store holds the very entries it held before (read from the editor, never driven through it); then, after a click in the page, that the contents block and the floating contents list the same rows as before the scroll. Before the fix 6 of 7 checks pass - the scroll replaced every entry - and after, 7 of 7, three runs of three.
+
+  ```bash
+  npm run test:e2e:contents-scroll
+  ```
+
 ### The Markdown Switch Turns Markdown Mode Off, And Keeps It Off
 
 - `Found, Fixed When The Writer Asked`: the Markdown button in the Home tab asks to switch the mode and reloads the page, because the editor reads the mode when it is made. It wrote the choice into its own copy of the document state, which nothing keeps since that state stopped persisting (`996ace0`), so the editor came back in Markdown mode every time: typed shorthand - "- " for a list, "# " for a heading, "**" for bold - stayed on whatever the writer chose, and the button showed it on.

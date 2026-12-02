@@ -91,10 +91,11 @@ const pageTextOf = (element) => {
 }
 
 /**
- * Rebuilt from the headings, the labels the numbering drew and the pages the engine solved. The
- * heading store is rewritten on every scroll of the page, so a cheap key of what it lists decides
- * whether anything is measured at all; labels and pages are read again only when the headings change,
- * the engine announces new pages, the profiles change, or the panel is opened.
+ * Rebuilt from the headings, the labels the numbering drew and the pages the engine solved. It is
+ * asked after every change to the document, and most changes leave the headings as they were, so a
+ * cheap key of what the heading store lists decides whether anything is measured at all; labels and
+ * pages are read again only when the headings change, the engine announces new pages, the profiles
+ * change, or the panel is opened.
  */
 let headingsKey = ''
 let entriesKey = ''

@@ -33,8 +33,13 @@ import {
  * - The ids are given out by the upstream plugin, unchanged, after a transaction of the third kind.
  *   The first two cannot leave a heading without an id or with a duplicate one.
  *
- * What is not kept up to date between rebuilds is `isActive` and `isScrolledOver`, which follow the
- * scroll position: they are recomputed on scroll, as before, and nothing in the editor reads them.
+ * **Scrolling rebuilds nothing.** The upstream extension also rebuilt the store on every scroll event
+ * of the page: it walked every heading's DOM node again to work out which ones the page had scrolled
+ * past (`isActive`, `isScrolledOver`), and handed out a new list, so the contents block and the
+ * document map rebuilt themselves at the next transaction. Nothing in the editor reads those two flags
+ * - the document map draws no active row - and on the writer's thesis, with the CPU slowed four times,
+ * the rebuild was 110 ms of the first click after a scroll. The scroll position is still recorded
+ * (`storage.scrollPosition`); the flags keep the values the last rebuild gave them.
  */
 
 // A node the store lists.
@@ -127,7 +132,35 @@ export const wordsInOneHeading = (transaction, test) => {
   return { pos, node }
 }
 
+// Where the upstream extension listens for scrolling: its `scrollParent` option, a callback or an
+// element, else the window.
+const scrollParentOf = (options) =>
+  typeof options.scrollParent === 'function'
+    ? options.scrollParent()
+    : options.scrollParent
+
 export const TableOfContents = UpstreamTableOfContents.extend({
+  onCreate() {
+    this.parent?.()
+    const scrollParent = scrollParentOf(this.options)
+    if (!scrollParent) {
+      return
+    }
+    // The upstream handler, put on by the call above, is taken off again and replaced by one that only
+    // records where the page is. `onDestroy` takes off whichever handler the storage holds.
+    scrollParent.removeEventListener('scroll', this.storage.scrollHandler)
+    this.storage.scrollHandler = () => {
+      const position =
+        scrollParent instanceof HTMLElement
+          ? scrollParent.scrollTop
+          : scrollParent.scrollY
+      this.storage.scrollPosition = position || 0
+    }
+    scrollParent.addEventListener('scroll', this.storage.scrollHandler, {
+      passive: true,
+    })
+  },
+
   onTransaction(props) {
     const { transaction, appendedTransactions = [] } = props
     // The plugins' own transactions are applied with the writer's and arrive beside it, so the
