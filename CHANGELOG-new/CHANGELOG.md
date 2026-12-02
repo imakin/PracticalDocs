@@ -1,3 +1,13 @@
+### Search And Replace, Driven By Hand
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test had opened the Search and Replace dialog.
+- `Test script`: `tests/e2e/search-replace.cdp.mjs`, on the shared harness, by mouse and keyboard only: three sentences typed holding "Data" once and "data" three times; the Search button of the Home tab; "data" typed: four results, counted "1 / 4" in the field and marked on the page, the current one marked as such; the arrows step to the next and previous result and go round at both ends; Case Sensitive ticked: three results; "informasi" typed into the replace field; Replace replaces the current result only, Replace All the two left; the capitalised "Data" is left as it was and nothing is found any more. It saves nothing.
+- `Checked`: 13 of 13 on HEAD, twice. Three breaks made on purpose in a copy of HEAD were each caught: Case Sensitive never passed on (3 fail), "next" not going round at the end (2 fail), Replace All replacing only one (2 fail). That last break broke nothing while only one match was left for Replace All; a third lower-case "data" in the text gives it two.
+
+  ```bash
+  npm run test:stack -- run search-replace
+  ```
+
 ### autosave-blank-guard Looks For The Damage On The Server, By Hand
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test opened hand-built snapshots with `openDocumentFile`, changed a margin by writing into the page object, and caught every save request before it left, so it never saw a stored document survive or be erased.

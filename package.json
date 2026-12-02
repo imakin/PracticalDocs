@@ -150,7 +150,8 @@
     "test:e2e:toolbar-follows-caret": "node tests/e2e/toolbar-follows-caret.cdp.mjs",
     "test:e2e:markdown-mode-switch": "node tests/e2e/markdown-mode-switch.cdp.mjs",
     "test:e2e:contents-scroll": "node tests/e2e/contents-scroll.cdp.mjs",
-    "test:e2e:code-highlight-once": "node tests/e2e/code-highlight-once.cdp.mjs"
+    "test:e2e:code-highlight-once": "node tests/e2e/code-highlight-once.cdp.mjs",
+    "test:e2e:search-replace": "node tests/e2e/search-replace.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
