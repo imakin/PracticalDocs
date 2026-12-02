@@ -1,3 +1,13 @@
+### profile-save Edits, Saves And Opens Through The Real Controls
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test caught the save request on its way out, wrote an edited value straight into the live profile object, and never opened what it saved. Its sibling `test-clean-state-load` claimed that a document opened in a browser holding other profiles is numbered with its own, and checked it in Node without ever opening the document in an editor.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: two chapter headings typed and given Title 1 ("BAB I", "BAB II", each number on a line of its own); in the Profiles dialog, Title 1's Placement Template changed to "BAGIAN {number}" with its line break and saved; the document saved with the save popup's Save to the test's own storage server, and the stored profiles read back (every profile the editor has, Title 1's template as edited, line break kept); Title 1 changed again to "Chapter {number}" with no break, so the browser holds other profiles than the saved document; New Document; and the saved document opened through the Open dialog: the chapters are "BAGIAN I" and "BAGIAN II" again, each number on its own line, and the Profiles dialog shows the document's template. This carries `test-clean-state-load`'s intent through the real editor.
+- `Checked`: 14 of 14 on HEAD, twice. Three breaks made on purpose in a copy of HEAD were each caught: the save sending no profiles (4 fail), opening a stored document ignoring its profiles (2 fail), and Save Profile dropping the edited template (5 fail).
+
+  ```bash
+  npm run test:stack -- run profile-save
+  ```
+
 ### The Harness Pins Spell Check On
 
 - `Found By The Test Track`, checking perf-layout 16: the spell check switch is now kept in the browser, so in a browser where the writer has turned it off, spellcheck-toggle went red 1 of 11 although nothing was wrong - it starts expecting spell check on.
