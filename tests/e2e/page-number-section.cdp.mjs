@@ -1,250 +1,207 @@
 /**
  * The settings a page break can change, reached the way a writer reaches them.
  *
- * The engine resolved position, chapter-first-page and template per section from the beginning; the
- * panel offered only the count and the numerals, so a break could change how a page was numbered but
- * not where the number sat or what it read. `page-numbering.test.mjs` covers what the engine does
- * with each field. This covers the part no unit test can: that the controls exist, that a page break
- * has to be selected for them to appear, and that turning one actually moves the number on the page.
+ * The engine resolves the count, the numerals, the position, the chapter-first-page position and the
+ * template per section; the Page Numbers panel shows the controls for the break that is selected.
+ * `page-numbering.test.mjs` covers what the engine does with each field. This covers what no unit test
+ * can: that the controls are there, that they appear only for a selected break, and that turning one
+ * changes the numbers on the page.
  *
- * Own fixture. It never opens a stored document.
+ * Everything is done with the mouse and the keyboard, as the writer does it. An earlier version built
+ * the document with `setContent`, wrote the settings into the page object, selected the break with
+ * `setNodeSelection` and changed the section with `setPageBreakSection`, so the panel's section
+ * controls, the very thing it named, were never touched. Here:
+ *
+ * - a document is typed: a short first part, Page > Page Break, and a second part long enough for two
+ *   sheets;
+ * - page numbers are turned on with the panel's own checkbox;
+ * - with the caret in a sentence the panel says no break is selected and offers no section controls;
+ * - the break is clicked where it is drawn, and the panel offers the section's controls;
+ * - Restart the count at 1, the section's Position set to Top right, and Use its own template with the
+ *   template emptied, each through its control, each checked on the numbers drawn on the sheets.
+ *
+ * Own fixture: the document is typed. It never opens a stored document and saves nothing.
  *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
-import assert from 'node:assert/strict'
+import { openEditor, sleep } from './lib/harness.mjs'
 
-import WebSocket from 'ws'
+const t = await openEditor({ name: 'page-number-section' })
+const { evaluate, click, clickAt, type, key, check, byText } = t
 
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
+// ---------------------------------------------------------------------------------------------
+// Controls, found by the words on them the way the writer finds them.
+// ---------------------------------------------------------------------------------------------
+const ribbonButton = (text) =>
+  `[...document.querySelectorAll('.pdoc-menu-button, .pdoc-ribbon button, button')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().toLowerCase() === ${JSON.stringify(text.toLowerCase())})`
+const ribbonTab = (name) => byText('.pdoc-ribbon-tabs-item', name)
+const PANEL = `document.querySelector('.pdoc-page-number-panel')`
+// A control of the panel's own section part: what comes after its "At this page break" title.
+const sectionField = (label) => `(() => {
+  const panel = ${PANEL}
+  const title = panel && [...panel.querySelectorAll('.pdoc-page-number-title')].find((el) => el.textContent.trim() === 'At this page break')
+  if (!title) return null
+  const after = (el) => title.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
+  const field = [...panel.querySelectorAll('.pdoc-page-number-field')].filter(after).find((f) => f.querySelector('label')?.textContent.trim() === ${JSON.stringify(label)})
+  return field?.querySelector('input') || null
+})()`
+const panelChoice = (text) =>
+  `[...(${PANEL})?.querySelectorAll('label, .pdoc-radio, .pdoc-checkbox') || []].filter((el) => el.offsetParent && (el.textContent || '').trim() === ${JSON.stringify(text)}).sort((a, b) => a.textContent.length - b.textContent.length)[0]`
+const option = (text) =>
+  `[...document.querySelectorAll('[class*="select-option"]')].filter((el) => el.offsetParent).find((el) => (el.textContent || '').trim() === ${JSON.stringify(text)})`
+
+const until = async (expression, { tries = 40, every = 250 } = {}) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(every)
   }
-  return value
+  return false
 }
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version?.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
-  process.exit(1)
-}
-const { webSocketDebuggerUrl } = await version.json()
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 128 * 1024 * 1024 })
-const pending = new Map()
-await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej) })
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
+const openPanel = async () => {
+  if (!(await evaluate(`!!(${PANEL})?.offsetParent`))) {
+    await click('the Page Numbers button', ribbonButton('Page Numbers'))
   }
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
+  return until(`(${PANEL})?.offsetParent`)
+}
+// Closed the way a writer closes a popup: a click on the grey beside the page.
+const closePanel = async () => {
+  await clickAt(1560, 700)
+  await sleep(500)
+}
+const choose = async (label, field, text) => {
+  await click(`the ${label} select`, field)
+  await until(option(text), { tries: 20 })
+  await click(`"${text}" in its list`, option(text))
+  await sleep(300)
+}
+
+// The numbers drawn on the sheets, in sheet order, and what the engine counted. Read, never written.
+const folios = () => evaluate(`(() => {
+  const host = document.querySelector('.pdoc-page-content')
+  const sheets = [...host.querySelectorAll(':scope > .pdoc-page-sheet')].map((s) => s.getBoundingClientRect())
+  const drawn = [...host.querySelectorAll(':scope > .pdoc-page-number')].map((el) => {
+    const r = el.getBoundingClientRect()
+    const sheet = sheets.findIndex((s) => r.top >= s.top - 1 && r.bottom <= s.bottom + 1)
+    return { sheet, text: el.textContent.trim(), align: el.style.textAlign, half: sheet < 0 ? null : (r.top - sheets[sheet].top < sheets[sheet].height / 2 ? 'top' : 'bottom') }
   })
-
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-await call('Runtime.enable', {}, sessionId)
-await call('Page.enable', {}, sessionId)
-
-// A viewport this test decides. With the window narrower than the toolbar, a control reported at a
-// given x is outside the viewport, nothing is under the pointer, and every click silently does
-// nothing while command-driven checks still pass. See the hard rules in AGENT/STATE.md.
-await call('Emulation.setDeviceMetricsOverride', {
-  width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false,
-}, sessionId).catch(() => {})
-
-const PERSISTED_KEYS = [
-  'practicaldocs:default:document',
-  'practicaldocs:profiles',
-  'practicaldocs:server-url',
-  'practicaldocs:server-url-2',
-]
-let persistedBefore = null
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
-  }
-  return r.result.value
-}
-const finish = async (code) => {
-  if (persistedBefore) {
-    await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) ri(k); else si(k, v) }
-      return true
-    })()`).catch(() => {})
-  }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
-}
-let bailing = false
-process.on('uncaughtException', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
-process.on('unhandledRejection', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
-// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
-process.on('SIGINT', () => finish(130))
-process.on('SIGTERM', () => finish(143))
-
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
-}
-await sleep(2000)
-const wired = await evaluate(`(() => {
-  let el = document.querySelector('.ProseMirror')
-  while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
-  while (inst) {
-    const p = inst.provides || {}
-    if (p.editor?.value?.state) { window.__ed = p.editor.value; window.__page = p.page; break }
-    inst = inst.parent
-  }
-  return window.__ed ? 'OK' : 'NO_EDITOR'
+  const storage = window.__ed?.extensionStorage?.pagination || window.__ed?.storage?.pagination
+  return { sheets: sheets.length, drawn, counted: (storage?.pages || []).map((p) => p.text) }
 })()`)
-assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
-persistedBefore = await evaluate(`(() => {
-  const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
+// The sheet the break opens: the one that holds the first words typed after it.
+const sectionSheet = () => evaluate(`(() => {
+  const host = document.querySelector('.pdoc-page-content')
+  const sheets = [...host.querySelectorAll(':scope > .pdoc-page-sheet')].map((s) => s.getBoundingClientRect())
+  const p = [...document.querySelectorAll('.ProseMirror > p')].find((el) => el.textContent.startsWith('Bab dua, paragraf 1 '))
+  const r = p?.getBoundingClientRect()
+  return r ? sheets.findIndex((s) => r.top >= s.top - 1 && r.top <= s.bottom) : -1
 })()`)
-// No real server can be reached while this runs: the first Server API URL points at a name under
-// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
-await evaluate(`(() => {
-  localStorage.setItem('practicaldocs:server-url', 'http://page-number-section.invalid/api/documents/save')
-  localStorage.removeItem('practicaldocs:server-url-2')
+const show = (f) => JSON.stringify(f.drawn.map((d) => [d.sheet, d.text, d.align, d.half]))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase A: a typed document with a page break, page numbers turned on in the panel')
+
+const LONG = ' dengan isi yang cukup panjang untuk mengisi ruang halaman sehingga dokumen ini melewati batas lembar.'
+await click('the empty page', `document.querySelector('.ProseMirror p')`)
+for (let i = 1; i <= 6; i += 1) {
+  await type(`Bab satu, paragraf ${i}${LONG}`)
+  await key('Enter')
+}
+await click('the Page tab of the ribbon', ribbonTab('Page'))
+await sleep(500)
+await click('the Page Break button', ribbonButton('Page Break'))
+await sleep(500)
+for (let i = 1; i <= 34; i += 1) {
+  await type(`Bab dua, paragraf ${i}${LONG}`)
+  if (i < 34) await key('Enter')
+}
+await t.waitForLayout()
+
+check('the panel opens from the Page tab', await openPanel())
+await click('Show page numbers', panelChoice('Show page numbers'))
+await t.waitForLayout()
+const a = await folios()
+const opened = await sectionSheet()
+console.log(`          ${a.sheets} sheets, the break opens sheet ${opened}: ${show(a)}`)
+check('the document runs to at least three sheets, the break opening the second', a.sheets >= 3 && opened === 1, `${a.sheets} sheets, break opens ${opened}`)
+check('every sheet has its number, bottom centre, counting from 1',
+  a.drawn.length === a.sheets && a.drawn.every((d, i) => d.sheet === i && d.text === String(i + 1) && d.align === 'center' && d.half === 'bottom'),
+  show(a))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase B: the section part of the panel speaks only for a selected break')
+
+const none = await evaluate(`(() => {
+  const panel = ${PANEL}
+  return { text: panel?.textContent || '', radios: panel ? panel.querySelectorAll('.pdoc-radio, [class*="radio"] input').length : -1 }
+})()`)
+check('with the caret in a sentence it says no break is selected', none.text.includes('No page break selected'), none.text.slice(-160))
+check('and offers no section control', !(await evaluate(`!!${sectionField('Position')}`)) && !none.text.includes('Restart the count at'), `${none.radios} radio(s)`)
+
+await closePanel()
+const marker = await evaluate(`(() => {
+  const el = document.querySelector('.pdoc-page-content .pdoc-page-break')
+  el.scrollIntoView({ block: 'center', behavior: 'instant' })
   return true
 })()`)
-
-const failures = []
-const check = (label, condition, detail) => {
-  console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!condition) failures.push(label)
-}
-const clickAt = async (x, y) => {
-  await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 }, sessionId)
-  await sleep(120)
-  await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 }, sessionId)
-  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1, buttons: 0 }, sessionId)
-  await sleep(400)
-}
-
-// A document long enough to need several sheets, with a break part way so there is a section.
-await evaluate(`(async () => {
-  const content = []
-  for (let i = 1; i <= 20; i += 1) {
-    content.push({ type: 'paragraph', content: [{ type: 'text', text: 'Paragraf ' + i + ' dengan isi yang cukup panjang untuk mengisi ruang halaman sehingga dokumen ini melewati batas lembar pertama.' }] })
-    if (i === 10) content.push({ type: 'pageBreak' })
-  }
-  window.__ed.commands.setContent({ type: 'doc', content })
-  window.__page.value.pageNumber = { enabled: true, position: 'bottom-center', firstPagePosition: null, format: 'numeric', startAt: 1, template: '{number}' }
-  await new Promise((r) => setTimeout(r, 4000))
-  return true
-})()`)
-
-console.log('\nCase A: the panel says nothing about a section until a page break is selected')
-
-// The control lives on the Page tab of the ribbon, which is not the one open at startup. Reaching
-// it the way a writer does means pressing that tab first.
-const pageTab = await evaluate(`(() => {
-  const el = [...document.querySelectorAll('.pdoc-ribbon-tabs-item')].find((t) => t.textContent.trim() === 'Page')
-  if (!el) return null
-  const r = el.getBoundingClientRect()
+await sleep(400)
+const spot = await evaluate(`(() => {
+  const r = document.querySelector('.pdoc-page-content .pdoc-page-break').getBoundingClientRect()
   return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
 })()`)
-check('the ribbon has a Page tab', !!pageTab, JSON.stringify(pageTab))
-if (pageTab) { await clickAt(pageTab.x, pageTab.y); await sleep(700) }
-
-const panelButton = await evaluate(`(() => {
-  const el = [...document.querySelectorAll('.pdoc-toolbar .pdoc-button, .pdoc-toolbar button')]
-    .find((b) => b.textContent.trim() === 'Page Numbers')
-  if (!el) return null
-  const r = el.getBoundingClientRect()
-  if (r.width === 0) return null
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+check('the break is drawn in the page', marker && !!spot)
+await clickAt(spot.x, spot.y)
+await sleep(400)
+check('the panel opens again', await openPanel())
+const revealed = await evaluate(`(() => {
+  const panel = ${PANEL}
+  return { text: panel?.textContent || '' }
 })()`)
-check('Page > Page Numbers is on that tab', !!panelButton, JSON.stringify(panelButton))
+check('with the break clicked, the panel offers its count', revealed.text.includes('Follow the previous count') && revealed.text.includes('Restart the count at'), revealed.text.slice(-200))
+check('its position and its chapter first page', !!(await evaluate(`${sectionField('Position')}`)) && !!(await evaluate(`${sectionField('Chapter first page')}`)))
+check('and a template of its own', revealed.text.includes('Use its own template'))
+await t.shoot('page-number-section-panel.png')
 
-if (panelButton) { await clickAt(panelButton.x, panelButton.y); await sleep(700) }
-const noSection = await evaluate(`(() => {
-  const panel = document.querySelector('.pdoc-page-number-panel')
-  return { open: !!panel, labels: panel ? [...panel.querySelectorAll('label')].map((l) => l.textContent.trim()) : [] }
-})()`)
-check('the panel opens on a real click', noSection.open === true)
-// With nothing selected there is no section to describe, so the section controls must not be there.
-check('no section controls while no break is selected',
-  !noSection.labels.includes('Chapter first page') || noSection.labels.filter((l) => l === 'Chapter first page').length === 1,
-  JSON.stringify(noSection.labels))
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase C: Restart the count at 1 restarts it on the sheet the break opens')
 
-console.log('\nCase B: selecting the break reveals every setting a section can carry')
+await click('Restart the count at', panelChoice('Restart the count at'))
+await t.waitForLayout()
+const c = await folios()
+console.log(`          ${show(c)}`)
+check('the first part keeps its numbers', c.drawn[0]?.text === '1', show(c))
+check('the section counts again from 1', c.drawn.slice(1).every((d, i) => d.text === String(i + 1)) && c.drawn.length === c.sheets, show(c))
 
-const revealed = await evaluate(`(async () => {
-  let pos = null
-  window.__ed.state.doc.descendants((node, at) => { if (node.type.name === 'pageBreak' && pos === null) pos = at; return true })
-  window.__ed.commands.setNodeSelection(pos)
-  await new Promise((r) => setTimeout(r, 700))
-  const panel = document.querySelector('.pdoc-page-number-panel')
-  const labels = panel ? [...panel.querySelectorAll('label')].map((l) => l.textContent.trim()) : []
-  const checkboxes = panel ? [...panel.querySelectorAll('.pdoc-checkbox__label, label')].map((l) => l.textContent.trim()) : []
-  return { pos, labels, checkboxes }
-})()`)
-// Position, chapter first page and template were resolved by the engine all along and had no control.
-check('the section offers a position', revealed.labels.filter((l) => l === 'Position').length >= 2,
-  JSON.stringify(revealed.labels))
-check('the section offers a chapter first page',
-  revealed.labels.filter((l) => l === 'Chapter first page').length >= 2, JSON.stringify(revealed.labels))
-check('the section offers a template of its own',
-  revealed.checkboxes.some((l) => l.includes('Use its own template')), JSON.stringify(revealed.checkboxes))
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase D: the section\'s Position, set to Top right, moves every number of the section')
 
-console.log('\nCase C: a section setting reaches the page')
+check('the panel is still open on the break', await openPanel() && !!(await evaluate(`${sectionField('Position')}`)))
+await choose('section Position', sectionField('Position'), 'Top right')
+await t.waitForLayout()
+const d = await folios()
+console.log(`          ${show(d)}`)
+check('the first part\'s number stays at the bottom centre', d.drawn[0]?.align === 'center' && d.drawn[0]?.half === 'bottom', show(d))
+check('every number of the section moves to the top right, its first page and the ones after',
+  d.drawn.length === d.sheets && d.drawn.slice(1).length >= 2 && d.drawn.slice(1).every((x) => x.align === 'right' && x.half === 'top'), show(d))
+check('and the numbers themselves are the same', JSON.stringify(d.drawn.map((x) => x.text)) === JSON.stringify(c.drawn.map((x) => x.text)),
+  `${JSON.stringify(c.drawn.map((x) => x.text))} then ${JSON.stringify(d.drawn.map((x) => x.text))}`)
+await t.shoot('page-number-section-top-right.png')
 
-const moved = await evaluate(`(async () => {
-  const read = () => [...document.querySelectorAll('.pdoc-page-content > .pdoc-page-number')]
-    .map((el) => ({ text: el.textContent.trim(), align: el.style.textAlign, top: Math.round(Number.parseFloat(el.style.top)) }))
-  const before = read()
-  window.__ed.commands.setPageBreakSection({ sectionPosition: 'top-right' })
-  await new Promise((r) => setTimeout(r, 2500))
-  const after = read()
-  window.__ed.commands.setPageBreakSection({ sectionPosition: null, sectionTemplate: '' })
-  await new Promise((r) => setTimeout(r, 2500))
-  const blank = read()
-  window.__ed.commands.setPageBreakSection({ sectionTemplate: null })
-  await new Promise((r) => setTimeout(r, 2000))
-  return { before, after, blank, sheets: window.__ed.extensionStorage.pagination.pages.map((p) => p.text) }
-})()`)
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase E: Use its own template, emptied, hides the section\'s numbers and the count goes on')
 
-check('the document draws page numbers to begin with', moved.before.length >= 2,
-  `${moved.before.length} drawn: ${JSON.stringify(moved.before.map((n) => n.text))}`)
-// Position moves the number without touching the count, which is the point of separating them.
-check('setting the section position moves the later numbers',
-  moved.after.some((n) => n.align === 'right') && moved.after.length === moved.before.length,
-  JSON.stringify(moved.after.map((n) => [n.text, n.align])))
-check('and it leaves the numbers themselves alone',
-  JSON.stringify(moved.after.map((n) => n.text)) === JSON.stringify(moved.before.map((n) => n.text)),
-  `${JSON.stringify(moved.before.map((n) => n.text))} -> ${JSON.stringify(moved.after.map((n) => n.text))}`)
-// The thing asked for by name: an empty template hides the folio and the count carries on beneath.
-check('an empty template draws fewer numbers than the document has sheets',
-  moved.blank.length < moved.before.length,
-  `${moved.blank.length} drawn against ${moved.before.length} before`)
-check('and the count underneath never stopped',
-  moved.sheets.length >= moved.before.length,
-  `${moved.sheets.length} sheets counted`)
+await click('Use its own template', panelChoice('Use its own template'))
+check('the section\'s template field appears', await until(sectionField('Template'), { tries: 20 }))
+const field = await t.centreOf(sectionField('Template'))
+await clickAt(field.x, field.y, { clickCount: 3 })
+await key('Backspace')
+await sleep(300)
+await closePanel()
+await t.waitForLayout()
+const e = await folios()
+console.log(`          ${e.sheets} sheets; drawn ${show(e)}; counted ${JSON.stringify(e.counted)}`)
+check('only the first part\'s number is drawn', e.drawn.length === 1 && e.drawn[0].sheet === 0 && e.drawn[0].text === '1', show(e))
+check('while the engine still counts every sheet', e.counted.length === e.sheets && e.sheets === d.sheets, `${e.counted.length} counted, ${e.sheets} sheets`)
+await t.shoot('page-number-section-empty-template.png')
 
-console.log(`\n${failures.length === 0 ? 'RESULT: PASSED -- a page break can change where a number sits and what it reads.' : `RESULT: FAILED -- ${failures.length} check(s)`}`)
-for (const f of failures) console.log(`  - ${f}`)
-await finish(failures.length === 0 ? 0 : 1)
+await t.done('a page break\'s own count, position and template are set in the panel and reach the page.')

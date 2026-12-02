@@ -1,3 +1,13 @@
+### page-number-section Drives The Page Numbers Panel By Hand
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test said the section settings were "reached the way a writer reaches them", then built its document with `setContent`, wrote the page number settings into the page object, selected the page break with `setNodeSelection` and changed every section setting with `setPageBreakSection`. The panel's section controls, the thing it named, were never touched, so a broken wire from the panel to the break stayed green.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a document typed with a page break from Page > Page Break, its second part long enough for two sheets; page numbers turned on with the panel's own checkbox; with the caret in a sentence the panel says no break is selected and offers no section control; the break clicked where it is drawn, and the panel offers its count, position, chapter first page and template; then Restart the count at 1, the section's Position set to Top right, and Use its own template with the template emptied, each through its control and each checked on the numbers drawn on every sheet.
+- `Checked`: 19 of 19 on HEAD. Four breaks made on purpose in a copy of HEAD were each caught: the engine ignoring a section's template (1 fail), the section's Position control writing the chapter-first-page field so only the section's first sheet moves (1 fail), Restart ignored (1 fail), the panel never finding a break (3 fail, and the run stops there). One break tried first broke nothing, rightly: making a selected break invisible to the panel, because a click on the break leaves the caret beside it and the panel also finds a break beside the caret.
+
+  ```bash
+  npm run test:stack -- run page-number-section
+  ```
+
 ### The Table Tab's Buttons, Driven By Hand
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: the table tests built their tables with commands, and none pressed Insert Row, Insert Column, Delete Row, Delete Column, Merge Cells or Split Cell.
