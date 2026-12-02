@@ -1,373 +1,212 @@
 /**
- * Autosave must never overwrite a stored document with a blank one.
+ * Autosave never overwrites a stored document with a blank one, and still saves a real one.
  *
- * The hazard this guards: `contentUpdated` is armed by page-setting changes alone, so an editor that
- * holds nothing but an empty paragraph can still schedule an autosave, and that autosave writes to
- * practicaldocs-server under whatever document title is currently loaded. A blank editor carrying a
- * previously loaded title therefore erases that file on the server.
+ * The hazard: `contentUpdated` is armed by page-setting changes alone, so an editor that holds nothing
+ * but an empty paragraph can still schedule an autosave, and that autosave writes to the server under
+ * whatever document title is loaded. A blank editor carrying a loaded title therefore erased that file.
  *
- * This test measures the real behaviour: it records whether a POST to /api/documents/save is actually
- * issued, and what content that POST carries. Every save request is intercepted and answered locally,
- * so the storage server is never written to.
+ * An earlier version opened hand-built snapshots with `openDocumentFile`, changed a margin by writing
+ * into the page object, and caught every save request before it left. This one does what the writer
+ * does, with the mouse and the keyboard, and looks for the damage where it would be done: in the
+ * document stored on the test's own server.
  *
- * The interception alone was the only guard, and it caught a save only while the browser's own Server
- * API URL happened to end in `api/documents/save`; the second Server API URL was not looked at at all.
- * Now the editor is also pointed at an address under `.invalid`, a name reserved never to resolve
- * (RFC 2606), with the second Server API URL emptied, so a save the interception missed fails rather
- * than reaching anyone's server. Everything in localStorage is put back at the end: the save mirrors
- * the document into it, and that copy is the one that survives a crash.
+ * One thing is set in code, because no control sets it: the autosave interval, five minutes in the
+ * editor's options, is shortened to three seconds for the run. Everything else:
  *
- * Endpoints come from EDITOR_URL and CDP_URL; per adr/0006 there is no fallback. It opens a new tab
- * in the existing window, and closes only that tab. The browser is left running.
+ * - a sentence typed and saved with the save popup's Save to the test's own storage server; New
+ *   Document; the saved document opened through the Open dialog, which loads its title;
+ * - everything selected and deleted: after the interval the stored document still holds its text;
+ * - the page turned to landscape with Page > Orientation, a page setting alone: still untouched;
+ * - a sentence typed into the empty page: autosave writes it;
+ * - everything deleted again and a divider inserted from the Insert tab, no text at all: autosave
+ *   writes that too, because a divider is content.
+ *
+ * The test saves under a name of its own, removed before the run and on every way out, and opens no
+ * other document.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL. Per adr/0006 there is no built-in fallback.
  */
-import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { openEditor, request, required, sleep } from './lib/harness.mjs'
 
-import WebSocket from 'ws'
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DOC = 'pdoc-test-autosave-blank-guard'
+const removeOwnDocument = () => request('DELETE', `${STORAGE}/api/documents/${DOC}`).catch(() => null)
+const INTERVAL_MS = 3000
+const FIRST = 'Isi dokumen yang tersimpan di server.'
+const LATER = 'Kalimat yang diketik sesudah dokumen dikosongkan.'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const SHOTS = path.join(__dirname, '..', 'screenshots')
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
-  }
-  return value
-}
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-// Never a server: `.invalid` is reserved never to resolve. It still ends in the path the
-// interception below answers, so the saves the test counts are answered there.
-const SAVE_URL = 'http://autosave-blank-guard.invalid/api/documents/save'
-const AUTOSAVE_MS = 1200
-const SAMPLE = 'Autosave guard sample paragraph with real text content.'
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version || !version.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
   process.exit(1)
 }
-const { webSocketDebuggerUrl } = await version.json()
+await removeOwnDocument()
 
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 })
-const pending = new Map()
-const listeners = []
-await new Promise((res, rej) => {
-  ws.once('open', res)
-  ws.once('error', rej)
-})
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
-    return
-  }
-  listeners.forEach((fn) => fn(msg))
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
-  })
+const t = await openEditor({ name: 'autosave-blank-guard', serverUrl: `${STORAGE}/api/documents/save` })
+t.atExit(removeOwnDocument)
+const { evaluate, click, clickAt, type, key, ctrl, check, byText } = t
 
-// new tab in the existing window; never a new window, never the user's tab
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-
-// The editor writes the document, its page settings and the save's local mirror into localStorage,
-// which is shared with any other tab on this origin. All of it is read up front and put back before
-// leaving, so a test run never disturbs the document the user has open - a list of keys would miss
-// some.
-let storedBefore = null
-
-let finishing = false
-const finish = async (code) => {
-  if (finishing) return
-  finishing = true
-  if (storedBefore) {
-    // Unmounting the editor flushes the document back into localStorage, which would undo the
-    // restore below. Freeze every write in this dying tab first, then put the originals back
-    // through the prototype.
-    await evaluate(`(() => {
-      const si = Storage.prototype.setItem
-      localStorage.setItem = () => {}
-      localStorage.removeItem = () => {}
-      localStorage.clear = () => {}
-      Storage.prototype.clear.call(localStorage)
-      const saved = ${JSON.stringify(storedBefore)}
-      for (const [key, value] of Object.entries(saved)) si.call(localStorage, key, value)
-      return true
-    })()`).catch(() => {})
-  }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
-}
-
-// Any throw after this point must still restore localStorage and close the probe tab.
-let bailingOut = false
-const bailOut = async (error) => {
-  if (bailingOut) return
-  bailingOut = true
-  console.error('\nRESULT: FAILED -- unexpected error')
-  console.error(error?.stack || String(error))
-  await finish(1)
-}
-process.on('uncaughtException', bailOut)
-process.on('unhandledRejection', bailOut)
-
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
-  }
-  return r.result.value
-}
-
-await call('Page.enable', {}, sessionId)
-await call('Runtime.enable', {}, sessionId)
-
-// Intercept every save request. OPTIONS and POST are both answered here, so no request reaches
-// practicaldocs-server and no stored document can be touched by this test.
-const savePosts = []
-await call('Fetch.enable', { patterns: [{ urlPattern: '*api/documents/save*', requestStage: 'Request' }] }, sessionId)
-const corsHeaders = [
-  { name: 'Access-Control-Allow-Origin', value: '*' },
-  { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS, PUT, DELETE' },
-  { name: 'Access-Control-Allow-Headers', value: 'Content-Type, Authorization' },
-  { name: 'Content-Type', value: 'application/json; charset=utf-8' },
-]
-listeners.push(async (msg) => {
-  if (msg.method !== 'Fetch.requestPaused' || msg.sessionId !== sessionId) return
-  const { requestId, request } = msg.params
-  if (request.method === 'POST') {
-    let body = null
-    try {
-      body = JSON.parse(request.postData)
-    } catch {}
-    savePosts.push({ at: Date.now(), body })
-  }
-  const payload = JSON.stringify({ success: true, message: 'intercepted by autosave-blank-guard test' })
-  await call(
-    'Fetch.fulfillRequest',
-    {
-      requestId,
-      responseCode: request.method === 'OPTIONS' ? 204 : 200,
-      responseHeaders: corsHeaders,
-      body: Buffer.from(payload).toString('base64'),
-    },
-    sessionId,
-  ).catch(() => {})
-})
-
-// Waits for the editor of the page now loaded: a reload leaves the old page answering for a moment,
-// so the old one is marked and not taken for the new one.
-const waitForEditor = async () => {
-  for (let i = 0; i < 150; i += 1) {
-    if (await evaluate(`!window.__pdocOldPage && !!document.querySelector('.ProseMirror')`).catch(() => false)) break
-    await sleep(200)
-  }
-  await sleep(2000)
-}
-await waitForEditor()
-
-storedBefore = await evaluate(`(() => {
-  const out = {}
-  for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); out[k] = localStorage.getItem(k) }
-  return out
-})()`)
-// Saves go to the address that is never a server, to it alone, and to a server rather than to
-// Local Storage, so autosave issues the POST the test counts.
-await evaluate(`(() => {
-  localStorage.removeItem('practicaldocs:server-url-2')
-  localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(SAVE_URL)})
-  localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
-  window.__pdocOldPage = true
-  return true
-})()`)
-await call('Page.reload', {}, sessionId)
-await waitForEditor()
-
-// reach the editor, the options and the page state through the component's provides
-const wired = await evaluate(`(() => {
+// The one setting with no control: the autosave interval, from five minutes to three seconds.
+const shortened = await evaluate(`(() => {
   let el = document.querySelector('.ProseMirror')
   while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
+  let inst = el?.__vueParentComponent
   while (inst) {
-    const p = inst.provides || {}
-    if (p.editor && p.editor.value && p.editor.value.state) { window.__p = p; window.__ed = p.editor.value; break }
+    const options = inst.provides?.options
+    if (options?.value?.document?.autoSave) {
+      options.value.document.autoSave.enabled = true
+      options.value.document.autoSave.interval = ${INTERVAL_MS}
+      return true
+    }
     inst = inst.parent
   }
-  if (!window.__ed) return 'NO_EDITOR'
-  if (!window.__p.options || !window.__p.page || typeof window.__p.openDocumentFile !== 'function') return 'MISSING_PROVIDES'
-  window.__p.options.value.document.autoSave.enabled = true
-  window.__p.options.value.document.autoSave.interval = ${AUTOSAVE_MS}
-  return 'OK'
+  return false
 })()`)
-assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
+check(`the autosave interval is shortened to ${INTERVAL_MS / 1000} s for the run`, shortened)
 
-const buildSnapshot = (title, contentNodes) => `(() => {
-  const page = JSON.parse(JSON.stringify(window.__p.page.value))
-  const content = { type: 'doc', content: ${JSON.stringify(contentNodes)} }
-  return { format: 'umodoc', formatVersion: 1, editorVersion: '11.0.4', savedAt: new Date().toISOString(),
-           document: { title: ${JSON.stringify(title)} }, content, page, profiles: [] }
+// ---------------------------------------------------------------------------------------------
+// Controls, found by the words on them the way the writer finds them.
+// ---------------------------------------------------------------------------------------------
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
+const ribbonButton = (text) =>
+  `[...document.querySelectorAll('.pdoc-menu-button, .pdoc-ribbon button, button')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().toLowerCase() === ${JSON.stringify(text.toLowerCase())})`
+const ribbonTab = (name) => byText('.pdoc-ribbon-tabs-item', name)
+const menuEntry = (text) =>
+  `[...document.querySelectorAll('[class*="dropdown__item"]')].filter((el) => el.offsetParent && (el.textContent || '').trim() === ${JSON.stringify(text)})[0]`
+const STATUS = `[...document.querySelectorAll('button')].find((el) => el.offsetParent && /^(Unsaved|Saved)/.test((el.textContent || '').trim()))`
+const FILE_NAME = `[...document.querySelectorAll('.pdoc-server-url-field')].find((el) => el.offsetParent && (el.querySelector('.pdoc-server-url-label')?.textContent || '').startsWith('File Name'))?.querySelector('input')`
+const dialogButton = (header, text) => `(() => {
+  const head = [...document.querySelectorAll('[class*="dialog__header"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(header)}))
+  let box = head
+  const find = (el) => [...el.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(text)})
+  while (box && !find(box)) box = box.parentElement
+  return box ? find(box) : null
+})()`
+const rowButton = (name) => `(() => {
+  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(name)}))
+  return row ? [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open Document') : null
 })()`
 
-const emptyParagraph = [{ type: 'paragraph' }]
-const paragraphWith = (text) => [{ type: 'paragraph', content: [{ type: 'text', text }] }]
-
-// Opening a document resets contentUpdated to false, which makes the arming below deterministic.
-const applySnapshot = async (title, contentNodes) => {
-  const r = await evaluate(`(async () => {
-    const snap = ${buildSnapshot(title, contentNodes)}
-    await window.__p.openDocumentFile(snap, { skipConfirmation: true })
-    await new Promise((res) => setTimeout(res, 400))
-    return { textLen: window.__ed.state.doc.textContent.trim().length }
-  })()`)
-  return r
+const until = async (expression, { tries = 40, every = 300 } = {}) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(every)
+  }
+  return false
+}
+const messages = () => evaluate(`[...document.querySelectorAll('[class*="message"]')].filter((el) => el.offsetParent).map((el) => (el.textContent || '').trim()).filter(Boolean)`)
+const newMessage = async (before) => {
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(500)
+    const text = (await messages()).find((m) => !before.includes(m) && !/saving/i.test(m))
+    if (text) return text
+  }
+  return ''
+}
+const openStatusPopup = async () => {
+  await click('the save status button', STATUS)
+  await until(button('Open Document...'))
+}
+// What the server holds for the test's document: when it was saved and what it says.
+const stored = async () => {
+  const r = await request('GET', `${STORAGE}/api/documents/load?id=${DOC}`)
+  const doc = r.status === 200 ? JSON.parse(r.body).document : null
+  const body = (doc?.html || '').replace(/<style[\s\S]*?<\/style>/g, '')
+  return { savedAt: doc?.savedAt ?? null, text: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), hr: /<hr\b/.test(body) }
+}
+// Long enough for the autosave interval to have run out twice.
+const waitPastInterval = () => sleep(INTERVAL_MS * 2.5)
+const editorText = () => evaluate(`(window.__ed?.state.doc.textContent || '').trim()`)
+const clearAll = async () => {
+  await click('the page', `document.querySelector('.ProseMirror p, .ProseMirror')`)
+  await ctrl('a', 'selectAll')
+  await key('Delete')
+  await sleep(500)
 }
 
-const shoot = async (name) => {
-  const shot = await call('Page.captureScreenshot', { format: 'png' }, sessionId)
-  await mkdir(SHOTS, { recursive: true })
-  await writeFile(path.join(SHOTS, `autosave-blank-guard-${name}.png`), Buffer.from(shot.data, 'base64'))
-}
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase A: a document saved, and opened again so its title is loaded')
 
-const failures = []
-const check = (label, condition, detail) => {
-  console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!condition) failures.push(label)
-}
-
-// ---------------------------------------------------------------------------
-// Case A: blank document, autosave armed by a page-setting change only.
-// ---------------------------------------------------------------------------
-console.log('\nCase A: blank document, autosave armed by changing a page margin')
-const a0 = await applySnapshot('autosave-guard-blank', emptyParagraph)
-check('editor is blank before arming', a0.textLen === 0, `textContent length ${a0.textLen}`)
-
-savePosts.length = 0
-await evaluate(`(() => {
-  const m = window.__p.page.value.margin
-  m.bottom = Number((m.bottom + 0.1).toFixed(2))
-  return m.bottom
-})()`)
-await sleep(AUTOSAVE_MS * 3)
-await shoot('case-a-blank')
-
-const blankPosts = savePosts.filter((p) => p.body)
-const blankTextLens = blankPosts.map((p) => {
-  const t = (n) => { let o = ''; if (n && typeof n === 'object') { if (n.type === 'text') o += n.text || ''; for (const c of n.content || []) o += t(c) } return o }
-  return t(p.body.json || {}).trim().length
-})
-check(
-  'no autosave POST is issued for a blank document',
-  blankPosts.length === 0,
-  `${blankPosts.length} POST(s) issued, content lengths ${JSON.stringify(blankTextLens)}`,
-)
-
-// ---------------------------------------------------------------------------
-// Case B: real content must still autosave, otherwise the guard is too broad.
-// ---------------------------------------------------------------------------
-console.log('\nCase B: document with real text, autosave armed by typing')
-const b0 = await applySnapshot('autosave-guard-content', paragraphWith(SAMPLE))
-check('editor holds text before arming', b0.textLen > 0, `textContent length ${b0.textLen}`)
-
-savePosts.length = 0
-await evaluate(`document.querySelector('.ProseMirror').focus()`)
+await click('the empty page', `document.querySelector('.ProseMirror p')`)
+await type(FIRST)
+await openStatusPopup()
+const nameSpot = await t.centreOf(FILE_NAME)
+await clickAt(nameSpot.x, nameSpot.y, { clickCount: 3 })
+await type(DOC)
 await sleep(300)
-await call('Input.insertText', { text: ' tail.' }, sessionId)
-await sleep(AUTOSAVE_MS * 3)
-await shoot('case-b-content')
-
-const contentPosts = savePosts.filter((p) => p.body)
-check('an autosave POST is issued for a document with content', contentPosts.length > 0, `${contentPosts.length} POST(s)`)
-if (contentPosts.length > 0) {
-  const carried = String(contentPosts[0].body.html || '')
-  check('the autosave POST carries the document text', carried.includes(SAMPLE), `html length ${carried.length}`)
+const beforeSave = await messages()
+await click('Save', button('Save'))
+const said = await newMessage(beforeSave)
+check('the save reached the test\'s own server', said.includes(DOC), said)
+await clickAt(1500, 600)
+await sleep(600)
+await openStatusPopup()
+await click('New Document', button('New Document'))
+await sleep(600)
+await click('the confirmation', dialogButton('Create New Document?', 'New Document'))
+await sleep(1500)
+await openStatusPopup()
+await click('Open Document...', button('Open Document...'))
+check('the saved document is listed', await until(rowButton(DOC), { tries: 30 }))
+await click(`the row of ${DOC}`, rowButton(DOC))
+await sleep(900)
+if (await evaluate(`!!(${dialogButton('Replace the current document?', 'Open Document')})`)) {
+  await click('the confirmation', dialogButton('Replace the current document?', 'Open Document'))
 }
+await until(`(document.querySelector('.ProseMirror')?.textContent || '').includes(${JSON.stringify(FIRST)})`)
+await t.waitForLayout()
+const a = await stored()
+check('the stored document holds the sentence', a.text.includes(FIRST), a.text)
 
-// ---------------------------------------------------------------------------
-// Case C: a document emptied by the user must not be autosaved over either.
-// ---------------------------------------------------------------------------
-console.log('\nCase C: document emptied by the user, then autosave armed by typing')
-await applySnapshot('autosave-guard-emptied', paragraphWith(SAMPLE))
-savePosts.length = 0
-await evaluate(`document.querySelector('.ProseMirror').focus()`)
-await sleep(300)
-for (const key of [
-  { type: 'keyDown', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 },
-  { type: 'keyUp', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 },
-  { type: 'keyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
-  { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 },
-]) {
-  await call('Input.dispatchKeyEvent', key, sessionId)
-  await sleep(200)
-}
-await sleep(AUTOSAVE_MS * 3)
-await shoot('case-c-emptied')
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase B: everything deleted; autosave does not write the blank page over it')
 
-const emptiedLen = await evaluate(`window.__ed.state.doc.textContent.trim().length`)
-const emptiedPosts = savePosts.filter((p) => p.body)
-check('editor is blank after the user cleared it', emptiedLen === 0, `textContent length ${emptiedLen}`)
-check('no autosave POST is issued after the user empties the document', emptiedPosts.length === 0, `${emptiedPosts.length} POST(s)`)
+await clearAll()
+check('the editor is blank', (await editorText()) === '', JSON.stringify(await editorText()))
+await waitPastInterval()
+const b = await stored()
+check('the stored document still holds its sentence, unsaved since', b.text.includes(FIRST) && b.savedAt === a.savedAt, `${b.savedAt} / ${b.text}`)
 
-// ---------------------------------------------------------------------------
-// Case D: after a skipped blank autosave, typing again must arm autosave once more.
-// ---------------------------------------------------------------------------
-console.log('\nCase D: autosave re-arms after a blank save was skipped')
-savePosts.length = 0
-await evaluate(`document.querySelector('.ProseMirror').focus()`)
-await sleep(300)
-await call('Input.insertText', { text: 'Text typed after the skipped blank autosave.' }, sessionId)
-await sleep(AUTOSAVE_MS * 3)
-await shoot('case-d-rearm')
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase C: a page setting changed on the blank page; still nothing written')
 
-const rearmPosts = savePosts.filter((p) => p.body)
-check('autosave fires again once real text is typed', rearmPosts.length > 0, `${rearmPosts.length} POST(s)`)
-if (rearmPosts.length > 0) {
-  check(
-    'the re-armed autosave carries the typed text',
-    String(rearmPosts[0].body.html || '').includes('Text typed after the skipped blank autosave.'),
-    `html length ${String(rearmPosts[0].body.html || '').length}`,
-  )
-}
+await click('the Page tab of the ribbon', ribbonTab('Page'))
+await sleep(400)
+await click('Orientation', ribbonButton('Orientation'))
+check('the Orientation menu opens', await until(menuEntry('Landscape'), { tries: 20 }))
+await click('Landscape', menuEntry('Landscape'))
+await waitPastInterval()
+// Read after the wait: the sheets are redrawn when the layout's own wait has run out.
+const landscape = await evaluate(`(() => { const s = document.querySelector('.pdoc-page-content > .pdoc-page-sheet'); if (!s) return null; const r = s.getBoundingClientRect(); return r.width > r.height })()`)
+check('the page turned to landscape', landscape === true, String(landscape))
+const c = await stored()
+check('the stored document is still untouched', c.text.includes(FIRST) && c.savedAt === a.savedAt, `${c.savedAt} / ${c.text}`)
 
-// ---------------------------------------------------------------------------
-// Case E: a document with no text but real non-text content must still autosave.
-// ---------------------------------------------------------------------------
-console.log('\nCase E: document with no text but a horizontal rule still autosaves')
-const e0 = await applySnapshot('autosave-guard-media', [{ type: 'paragraph' }, { type: 'horizontalRule' }])
-check('editor has no text in this case', e0.textLen === 0, `textContent length ${e0.textLen}`)
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase D: a sentence typed on the blank page is autosaved')
 
-savePosts.length = 0
-await evaluate(`(() => {
-  const m = window.__p.page.value.margin
-  m.bottom = Number((m.bottom + 0.1).toFixed(2))
-  return m.bottom
-})()`)
-await sleep(AUTOSAVE_MS * 3)
-await shoot('case-e-media')
+await click('the page', `document.querySelector('.ProseMirror p, .ProseMirror')`)
+await type(LATER)
+await waitPastInterval()
+const d = await stored()
+check('autosave wrote the new sentence', d.text.includes(LATER) && d.savedAt !== a.savedAt, `${d.savedAt} / ${d.text}`)
+check('and the deleted one is gone, as the page shows', !d.text.includes(FIRST), d.text)
 
-const mediaPosts = savePosts.filter((p) => p.body)
-check('non-text content is not mistaken for a blank document', mediaPosts.length > 0, `${mediaPosts.length} POST(s)`)
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase E: no text but a divider is content, and is autosaved')
 
-console.log('\nscreenshots written to tests/screenshots/autosave-blank-guard-*.png')
-if (failures.length) {
-  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
-  failures.forEach((f) => console.log(`  - ${f}`))
-  await finish(1)
-}
-console.log('\nRESULT: PASSED -- autosave never wrote a blank document, and still saved a real one.')
-await finish(0)
+await clearAll()
+await click('the Insert tab of the ribbon', ribbonTab('Insert'))
+await sleep(400)
+await click('Divider', ribbonButton('Divider'))
+check('the Divider menu opens', await until(`document.querySelector('.pdoc-page-divider-item')?.offsetParent`, { tries: 20 }))
+await click('the single line', `document.querySelector('.pdoc-page-divider-item')`)
+await sleep(500)
+check('the page holds a divider and no text', (await editorText()) === '' && (await evaluate(`!!document.querySelector('.pdoc-page-content hr')`)))
+await waitPastInterval()
+const e = await stored()
+check('autosave wrote the divider over the sentence', e.hr && !e.text.includes(LATER) && e.savedAt !== d.savedAt, `${e.savedAt} / hr ${e.hr} / ${e.text}`)
+
+await t.done('autosave never wrote a blank page over a stored document, and still saved real content.')

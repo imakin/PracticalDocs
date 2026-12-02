@@ -1,3 +1,13 @@
+### autosave-blank-guard Looks For The Damage On The Server, By Hand
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test opened hand-built snapshots with `openDocumentFile`, changed a margin by writing into the page object, and caught every save request before it left, so it never saw a stored document survive or be erased.
+- `Test script`: rewritten on the shared harness. One value is set in code, because no control sets it: the autosave interval, five minutes, is shortened to three seconds for the run. The rest by mouse and keyboard: a sentence typed and saved with the save popup's Save to the test's own storage server; New Document; the saved document opened through the Open dialog, which loads its title; everything selected and deleted, and after the interval the stored document still holds its sentence and its save time; the page turned to landscape with Page > Orientation on the blank page, still untouched; a sentence typed, which autosave writes; everything deleted again and a divider inserted from the Insert tab, which autosave writes too, a divider being content.
+- `Checked`: 14 of 14 on HEAD, twice. Three breaks made on purpose in a copy of HEAD were each caught: no document counted as blank, so the blank page is autosaved over the stored one (2 fail), a divider counted as blank (1 fail), and the flag not reset after a skipped blank autosave, so later typing is never autosaved (3 fail).
+
+  ```bash
+  npm run test:stack -- run autosave-blank-guard
+  ```
+
 ### document-stylesheet Saves And Opens Through The Real Controls
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test's claim is that opening a stored document does not import its stylesheet as document text, and for "loading it back" it stripped the stylesheet itself and fed the rest to `setContent`, so the Open path never ran. Its document came from `setContent`, its save request was caught on the way out, and its old-format and own-profile documents were fed straight to the editor.
