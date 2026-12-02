@@ -1,3 +1,13 @@
+### markdown-styles-persist Saves And Opens Through The Real Controls
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the fault this test guards was "the save never sent the markdown styles", and the test built the save request itself, with the styling copied out of the snapshot, so that fault could never turn it red. Its markdown blocks came from `setContent`.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a sentence typed and made a Markdown Block with its ribbon button, its source replaced by typing a heading, a paragraph and a spaced two-item list; in the Markdown Styles dialog, Heading 1 given 21pt and Normal Paragraph a 2em first-line indent, each checked on the page, the indent also checked not to reach the list's text; saved with the save popup's Save to the test's own storage server under its own name, and the stored settings read back from the server; the page reloaded, so nothing of the session's styling is left, and the document opened through the Open dialog, where the heading size, the indent and the unindented list must come back.
+- `Checked`: 16 of 16 on HEAD, twice. Four breaks made on purpose in a copy of HEAD were each caught, the first three being the three faults the test was written for: the save not sending the styling (4 fail), the server not writing it into `settings.json` (4 fail), opening a stored document not reading it back (2 fail), and the rule that keeps a paragraph indent out of list items not written (2 fail). Found on the way: with a tight list (`- satu` and `- dua` on consecutive lines) markdown renders each item's text straight in the `li`, the paragraph rule never reaches it, and that last break went unnoticed; the test now types a spaced list, the case the writer reported.
+
+  ```bash
+  npm run test:stack -- run markdown-styles-persist
+  ```
+
 ### page-number-section Drives The Page Numbers Panel By Hand
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test said the section settings were "reached the way a writer reaches them", then built its document with `setContent`, wrote the page number settings into the page object, selected the page break with `setNodeSelection` and changed every section setting with `setPageBreakSection`. The panel's section controls, the thing it named, were never touched, so a broken wire from the panel to the break stayed green.
