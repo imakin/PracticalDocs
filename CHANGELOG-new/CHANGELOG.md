@@ -1,3 +1,19 @@
+### pagination-pdf-parity Reads A Real Thesis Right
+
+- `Found By The Perf Session`: on a copy of the writer's thesis the test was red before and after every perf change alike, 10 of 97, and its fixed 7 s wait read a large document at whatever stage of opening it had reached.
+- `Fixed`, each a fault of the test, not of the editor:
+  - the page number printed at the top of a PDF page was taken for the page's first line; a line that is exactly the number drawn on that sheet on screen is now left out;
+  - a fixed 7 s wait; the screen is now read once the breaks and the sheet count have stood still for 6 s with the status bar not laying out (3 minutes at most);
+  - lines were given to sheets by equal steps of one page height, which put every line after the first landscape section on the wrong sheet; each line now goes to the sheet the engine drew around it;
+  - a sheet's first line began at its topmost text box, and an inline code span or a formula sits a little higher than the words beside it; it now begins at the leftmost box of that line, and a formula's hidden MathML copy (its TeX source) is not read as printed text;
+  - a caption right above a table took the table's cells into its first line, which the PDF prints side by side; it is compared on its own;
+  - two starts are read more loosely, because the PDF lays them out differently, not because they break differently: a sheet that starts with a table is compared with the PDF page's first line only, and a sheet that starts with a picture passes when its first line begins one of the PDF page's lines and every line before it is as short as a chart label or legend (45 letters and digits at most; a line of body text is 60 to 100). Every other sheet is compared as strictly as before.
+- `Checked`: on the thesis copy 97 of 97 on HEAD and on HEAD with perf-layout 05 and 06; on tesis4, its usual fixture, 11 of 11 on both. With the export's pagination step skipped (`stripScreenPagination` not applied), red: the thesis prints 163 pages against 96 sheets (163 fail), tesis4 14 against 10 (13 fail). Two breaks tried first broke nothing, rightly: a few pixels more under every exported paragraph, and the forced page ends turned off with the bands collapsed. The export closes every page with bands sized from the screen, so its pages break where the screen's do whatever is changed inside them; only the copying itself can make them differ.
+
+  ```bash
+  PAGINATION_DOC=tesis4 npm run test:stack -- run --fixture tesis4=<a copy of the folder> pagination-pdf-parity
+  ```
+
 ### Spell Check Stays As The Writer Left It
 
 - `Asked For After 07`: with 07 the status bar's spell check button switches the page's spell check, but the choice lived only in the open page, so every reload brought it back on, and with it the browser's underlining of every word it does not know.
