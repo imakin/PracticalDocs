@@ -3,6 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 import { documentSections } from '@/extensions/page-break'
+import { transactionTouches } from '@/extensions/table-of-contents'
 import { layoutDelay } from '@/utils/layout-delay'
 import { measuringRange } from '@/utils/measuring-range'
 import {
@@ -1235,6 +1236,44 @@ const buildSectionDecorations = (doc, sections) => {
   return DecorationSet.create(doc, decorations)
 }
 
+const isPageBreak = (node) => node.type.name === 'pageBreak'
+
+// True when `from` and `to` of `doc` both lie inside the content of one block at its top.
+const insideOneTopBlock = (doc, from, to) => {
+  const $from = doc.resolve(from)
+  const $to = doc.resolve(to)
+  return $from.depth > 0 && $to.depth > 0 && $from.index(0) === $to.index(0)
+}
+
+/**
+ * True when a transaction leaves the section decorations as they were, only moved: every range it
+ * changed lies inside the content of one block at the top of the document, both in the document it
+ * was applied to and in the one it produced, so those blocks are the same ones - a paragraph split in
+ * two is not, and is caught by the second; and it added, removed or changed no page break, so the
+ * sections are the same ones.
+ *
+ * A block's decoration says which section it is in and the inset that section takes, and both are
+ * read from the page breaks and the page settings alone. Typing, which is nearly every transaction,
+ * changes neither, and rebuilding the decorations for it meant a walk of the whole document and a
+ * decoration for every block at the top of it, after every character: 18 ms of each one on the
+ * writer's thesis, with the CPU slowed four times.
+ */
+const keepsSections = (tr) => {
+  const inOneBlock = tr.steps.every((step, index) => {
+    const before = tr.docs[index]
+    const after = index + 1 < tr.docs.length ? tr.docs[index + 1] : tr.doc
+    let inside = true
+    step.getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
+      inside =
+        inside &&
+        insideOneTopBlock(before, oldStart, oldEnd) &&
+        insideOneTopBlock(after, newStart, newEnd)
+    })
+    return inside
+  })
+  return inOneBlock && !transactionTouches(tr, isPageBreak)
+}
+
 const buildDecorations = (doc, breaks, scale = 1) =>
   DecorationSet.create(
     doc,
@@ -1442,25 +1481,39 @@ export const Pagination = Extension.create({
        */
       new Plugin({
         key: sectionInsetsKey,
+        // With the page settings they were built for: those live in the storage, and a change to
+        // them must rebuild the decorations even if a transaction carrying no refresh brings it.
         state: {
-          init: (config, state) =>
-            buildSectionDecorations(
+          init: (config, state) => ({
+            decorations: buildSectionDecorations(
               state.doc,
               documentSections(state.doc, storage.page),
             ),
+            page: storage.page,
+          }),
           apply(tr, current, oldState, newState) {
-            if (!tr.docChanged && !tr.getMeta(paginationRefreshKey)) {
+            const refresh = tr.getMeta(paginationRefreshKey)
+            if (!tr.docChanged && !refresh) {
               return current
             }
-            return buildSectionDecorations(
-              newState.doc,
-              documentSections(newState.doc, storage.page),
-            )
+            if (!refresh && current.page === storage.page && keepsSections(tr)) {
+              return {
+                decorations: current.decorations.map(tr.mapping, newState.doc),
+                page: current.page,
+              }
+            }
+            return {
+              decorations: buildSectionDecorations(
+                newState.doc,
+                documentSections(newState.doc, storage.page),
+              ),
+              page: storage.page,
+            }
           },
         },
         props: {
           decorations(state) {
-            return sectionInsetsKey.getState(state)
+            return sectionInsetsKey.getState(state)?.decorations
           },
         },
       }),

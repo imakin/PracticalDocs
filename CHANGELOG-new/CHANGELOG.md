@@ -1,3 +1,9 @@
+### The Section Insets Are Moved With An Edit, Not Rebuilt
+
+- `Measured For The Writer`: a document with sections on different paper - the writer's thesis has landscape ones - gives every block at the top of the document a decoration naming its section and the inset that section takes. They were rebuilt after every transaction that changed the document: a walk of the whole document for its page breaks, and a decoration for each of 553 blocks. On a copy of the thesis, with the CPU slowed four times: 18 ms of every character typed. In a document whose sections are all alike there are no decorations, but the walk was still made.
+- `Changed`: the decorations are moved along with a transaction whose every change lies inside the content of one block at the top of the document - before and after it, so a block split in two or two joined is not one - and that adds, removes or changes no page break. Those are the same blocks in the same sections, and a block's decoration depends on nothing else. Anything else, a refresh of the pagination, or page settings changed since the decorations were built, rebuilds them as before. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: the same insets, on the same blocks; a character typed costs about 5 ms less on the thesis, with the CPU slowed four times, and the whole walk less in a document whose sections are all alike.
+
 ### Whether A Heading Is In A Table Is Answered From One List Of Tables
 
 - `Measured For The Writer`: the floating contents asks, after every transaction, which headings are sections of the document - those not inside a table - and it asked it with a `doc.resolve` for every heading, each of which walked the document from its first block. On a copy of the writer's thesis, 1296 headings, of which the contents lists 74, with the CPU slowed four times: 48 ms of every character typed, in a document where nothing else took as much.
