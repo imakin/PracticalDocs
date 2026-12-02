@@ -1,3 +1,9 @@
+### The Harness Pins Spell Check On
+
+- `Found By The Test Track`, checking perf-layout 16: the spell check switch is now kept in the browser, so in a browser where the writer has turned it off, spellcheck-toggle went red 1 of 11 although nothing was wrong - it starts expecting spell check on.
+- `Changed`: the harness pins the switch on for the run, before the editor loads, beside Markdown mode, the Server API URLs, the toolbar mode, the locale and the layout, and puts it back with the rest of localStorage. A test that wants it off passes `spellcheck: false`. `tests/e2e/lib/harness.mjs`.
+- `Checked`, on HEAD with perf-layout 05-16, in one private browser after a step that stores spell check off: spellcheck-toggle 1 of 11 before, 11 of 11 after, and the stored "off" there again afterwards (the stack found no change to localStorage across the test). A throwaway harness test with `spellcheck: false` sees the button off and the page not spell checked.
+
 ### Tests That Type Markdown Shorthand Pin Markdown Mode On
 
 - `Found By The Test Track`, checking perf-layout 09: the Markdown switch is now kept in the browser, so in a browser where the writer has turned Markdown off, two tests that type shorthand went red although nothing was wrong - markdown-shortcut-enter 7 of 17 and empty-heading-typing 5 of 9, every failure a shorthand typed and left as typed.
