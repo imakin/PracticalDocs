@@ -1,3 +1,12 @@
+### The Document Is No Longer Turned Into HTML After Every Pause
+
+- `Measured For The Writer`: 800 ms after every change, and again on blur, on hiding the tab and on leaving the page, the editor component turned the whole document into HTML and kept it in `$document.content`. On a copy of the writer's thesis, with the CPU slowed four times, that cost 0.6 to 0.8 s after every pause in the typing, built a detached copy of the document, 5000 to 6000 DOM nodes, each time, and held up the layout waiting behind it.
+- `Found`: nothing read that copy. Since `useState('document')` stopped persisting (`996ace0`), every call returns a ref of its own, so the copy in `src/components/editor/index.vue` was that component's alone. The save reads the editor itself and refreshes its own `$document.content` just before calling `onSave` (`src/components/index.vue`), and nothing a host can reach - the methods the component exposes, its events, `onSave`'s arguments, `options.document` - reads the editor component's copy.
+- `Changed`: the timer, the flushes and their listeners are removed. `src/components/editor/index.vue`.
+- `What The Writer Sees`: nothing different, the saved `document.html` included.
+- `Measured`: on a copy of the writer's thesis, CPU slowed four times, with 05 before it: in the first second after one character, 125 ms of JavaScript instead of 386 and 2 DOM nodes made instead of 5444; the layout began 2.1 s after a burst of typing instead of 2.3 s, so the two-second wait is now what it says.
+- `Found, Not Changed`: the same split leaves every component its own spellcheck setting. The status bar's spellcheck button flips its own copy, and the editor reads another, so it is unlikely to switch spellcheck in the page. Not checked in the app; not part of this change.
+
 ### layout-timing Asks For A Painted Frame
 
 - `Found By The Test Track`, reviewing perf-layout 05's change to this test: 05 watches the status bar from inside the page instead of polling it every 50 ms, rightly, since one solve per edit is now too short for a poll to land on. But a bar that is in the page is not yet on the screen. With the solve started by a zero timer instead of two frames, and the solve holding the thread for its whole length as it once did, the bar says it is working in the page for the whole solve and in no painted frame; 05's version passed that, 3 runs of 3.

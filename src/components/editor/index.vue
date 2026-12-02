@@ -62,30 +62,17 @@ const extensions = getDefaultExtensions({
   uploadFileMap,
 })
 
-// 同步文档内容
-let syncContentTimer = null
-const syncDocumentContent = (targetEditor = editorInstance) => {
-  if (!$document.value || !targetEditor) {
-    return
-  }
-  $document.value.content = targetEditor.getHTML()
-}
-const scheduleSyncDocumentContent = () => {
-  if (syncContentTimer !== null) {
-    clearTimeout(syncContentTimer)
-  }
-  syncContentTimer = setTimeout(() => {
-    syncContentTimer = null
-    syncDocumentContent(editorInstance)
-  }, 800)
-}
-const flushSyncDocumentContent = () => {
-  if (syncContentTimer !== null) {
-    clearTimeout(syncContentTimer)
-    syncContentTimer = null
-  }
-  syncDocumentContent(editorInstance)
-}
+/**
+ * No copy of the document's HTML is kept here.
+ *
+ * This component used to serialise the whole document 800 ms after every change, and again on blur,
+ * on hiding the tab and on leaving the page, into `$document.content`. Since `useState('document')`
+ * stopped persisting (`996ace0`), each call returns a ref of its own, so that copy was this
+ * component's alone and nothing read it: the save reads the editor itself and refreshes its own
+ * `$document.content` just before calling `onSave` (`src/components/index.vue`). On the writer's
+ * thesis, with the CPU slowed four times, the serialising cost 0.6 to 0.8 s after every pause in the
+ * typing, and it held up the layout waiting behind it.
+ */
 
 // 处理列表项的键盘事件
 const getActiveListItemType = (selection) => {
@@ -142,10 +129,6 @@ const editorInstance = new Editor({
   },
   onUpdate({ editor }) {
     addHistory(historyRecords, 'editor', editor?.state?.history$)
-    scheduleSyncDocumentContent()
-  },
-  onBlur() {
-    flushSyncDocumentContent()
   },
 })
 // Before anything renders with it: the toolbar's reads of the editor redraw a button only when its
@@ -172,17 +155,10 @@ onMounted(() => {
   // on one computer, one browser and one address only, because only there did the CDN reply. The
   // document's layout must not depend on whether a third party answers. A host that embeds the npm
   // package imports `katex/dist/katex.min.css` itself.
-  window.addEventListener('beforeunload', flushSyncDocumentContent)
-  window.addEventListener('pagehide', flushSyncDocumentContent)
-  document.addEventListener('visibilitychange', flushSyncDocumentContent)
 })
 
 // 销毁编辑器实例
 onBeforeUnmount(() => {
-  window.removeEventListener('beforeunload', flushSyncDocumentContent)
-  window.removeEventListener('pagehide', flushSyncDocumentContent)
-  document.removeEventListener('visibilitychange', flushSyncDocumentContent)
-  flushSyncDocumentContent()
   editorInstance.unmount()
 })
 </script>
