@@ -1,3 +1,10 @@
+### A List Item Works Out Its Number Only When A List Changes
+
+- `Measured For The Writer`: every list item in the document worked out what list it is in and what number it shows two frames after every transaction - after every character typed anywhere, in a list or not - because it read the editor's reactive state. On a copy of the writer's thesis, 95 items, with the CPU slowed four times: 18 ms of every character typed quickly, and 310 ms at once when the typing paused.
+- `Changed`: an item works its context out again when a list changes anywhere in the document - the list item plugin already counts those changes (`structureVersion`, read from the editor's own storage) - and from the view's state, which is not reactive. A character typed outside a list changes only positions, and nothing an item shows depends on them; the marker menu, which uses them, works its context out afresh when it opens. `src/extensions/list-item/node-view.vue`.
+- `Changed With It`: the count of list changes also takes an attribute set on a list or an item on its own - a start, a type, a template, a task's checked state - whose step changes no range and was not counted. `src/extensions/list-item/utils.js`.
+- `What The Writer Sees`: the same numbers, bullets and marker menu.
+
 ### Scrolling No Longer Rebuilds The Contents
 
 - `Found While Measuring, Fixed When Asked`: the TableOfContents extension rebuilt its heading store on every scroll event of the page. It read the position of every heading again - about 1300 on the writer's thesis - to work out which ones the page had scrolled past, and handed out a new list, so the contents block in the document rebuilt itself at the next transaction, which is usually the next click. On the thesis, with the CPU slowed four times, the first click after a scroll was followed by a task of 160 ms in which the editor could do nothing else.

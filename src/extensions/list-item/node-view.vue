@@ -504,10 +504,27 @@ const syncMetricObservation = () => {
   }
 }
 
+/**
+ * What kind of list this item is in, and the number or bullet it shows.
+ *
+ * Worked out again when a list changes anywhere in the document (`structureVersion`, which the list
+ * item plugin moves on for every change that touches a list), and from the view's state, which is
+ * not reactive. It used to read the editor's reactive state, so every list item in the document
+ * worked its context out again two frames after every transaction - after every character typed
+ * anywhere - and that was also the only thing that kept it up to date. On the writer's thesis, 95
+ * items, with the CPU slowed four times: 18 ms of every character typed quickly, and 310 ms at once
+ * when the typing paused.
+ *
+ * What a typed character outside a list changes here is only positions, and nothing shown depends on
+ * them; the marker menu, which does, works its context out afresh when it opens (`refreshMenuState`).
+ */
 const listItemContext = $computed(() => {
-  listItemState?.structureVersion
+  // From the editor's own storage, not the reactive copy `@tiptap/vue-3` hands out, which is
+  // announced after every transaction. (`listItemState` above reads `editor.storage` on the injected
+  // ref rather than on the editor, so it holds nothing; the version was never read through it.)
+  editor.value?.extensionStorage?.listItem?.state?.structureVersion
   const { getPos } = props
-  const state = editor.value?.state
+  const state = editor.value?.view?.state
   const listItemPos = typeof getPos === 'function' ? getPos() : null
   return getListItemContext(state, listItemPos)
 })
@@ -611,8 +628,13 @@ const popupProps = $computed(() => ({
 }))
 
 const refreshMenuState = () => {
-  const context = orderedContext
-  if (!context) {
+  // Afresh: the cached context's positions are from the last change to a list.
+  const pos = props.getPos?.()
+  const context = getListItemContext(
+    editor.value?.view?.state,
+    typeof pos === 'number' ? pos : null,
+  )
+  if (context?.listTypeName !== 'orderedList') {
     return
   }
   indentLevel = context.indentLevel

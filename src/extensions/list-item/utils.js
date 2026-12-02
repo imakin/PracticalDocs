@@ -379,6 +379,23 @@ export const hasListStructureChange = (tr) => {
     return false
   }
 
+  // An attribute or a node mark set on a node on its own changes no range, so its step's map is
+  // empty: the node it was set on is looked at directly. A list's start, type or template, or an
+  // item's checked state, is what an item shows.
+  const touchesListNode = (step, index) => {
+    if (typeof step.pos !== 'number') {
+      return false
+    }
+    const before = tr.docs[index]
+    const after = index + 1 < tr.docs.length ? tr.docs[index + 1] : tr.doc
+    return [before, after].some((doc) =>
+      LIST_STRUCTURE_NODE_NAMES.has(doc.nodeAt(step.pos)?.type?.name),
+    )
+  }
+  if (tr.steps.some(touchesListNode)) {
+    return true
+  }
+
   let changed = false
 
   tr.mapping.maps.forEach((map) => {
