@@ -1262,6 +1262,16 @@ const buildDecorations = (doc, breaks, scale = 1) =>
   )
 
 /**
+ * Where the spacers on screen are anchored: the breaks of the last solve, carried by the plugin through
+ * every edit made since (`apply` maps the decorations). A spacer inside text that was deleted is
+ * dropped with it, so the list is shorter and cannot agree with a full answer.
+ */
+const shownBreaks = (state) =>
+  (paginationPluginKey.getState(state)?.decorations?.find() || [])
+    .map((decoration) => decoration.from)
+    .sort((a, b) => a - b)
+
+/**
  * The top of a block's first rendered line, rather than the top of its box.
  *
  * A block that opens a sheet after a forced break can have a box beginning in the previous sheet's
@@ -1471,7 +1481,8 @@ class PaginationDriver {
     // A solve was asked for while one was still running. It starts when that one ends.
     this.rerun = false
     this.destroyed = false
-    this.lastSignature = null
+    // How the last finished solve ended. Its breaks are the spacers on screen (`shownBreaks`).
+    this.lastStopped = null
     // When the wait the writer is sitting through began. Null while nothing is pending.
     this.runStartedAt = null
     // The solving this run has cost so far, in milliseconds. The waiting in between is not in it.
@@ -1597,6 +1608,7 @@ class PaginationDriver {
       // in place would find nothing overflowing - they are the reason nothing overflows - and the
       // engine would conclude the document needs no breaks and drop the ones holding it together.
       // Dispatching is synchronous, so the DOM read below is already the natural layout.
+      const shown = shownBreaks(this.view.state)
       this.applyBreaks([], geometry.scale)
       const breaks = []
       let lastPos = -1
@@ -1857,12 +1869,25 @@ class PaginationDriver {
        * they nudged the zoom up and back.
        *
        * So the answer is confirmed rather than assumed. A solve that disagrees with the one before it
-       * schedules another, and agreement ends it - normally one extra solve, and none at all once the
-       * document is quiet, since an unchanged answer schedules nothing.
+       * schedules another, and agreement ends it - none at all once the document is quiet, since an
+       * unchanged answer schedules nothing.
+       *
+       * The one before it is compared **as the edits since have moved it**. The breaks are the
+       * spacers on screen, and the plugin carries those through every change (`shownBreaks`): a
+       * character typed above a break moves that break one position on, and the answer worked out
+       * after the typing names the moved position. Compared with the positions as they were, every
+       * edit above the last break read as a disagreement, and every pause in the typing bought two
+       * solves - measured on the writer's thesis, 6.4 s of layout with the CPU slowed four times
+       * where one solve took 3.2. An edit that moves no break is settled by one solve now. One that
+       * does, or a document still arriving as in the measurement above, still gets the confirming
+       * solve, because its answer still disagrees with the one before.
        */
-      const signature = `${stopped}:${breaks.map((item) => item.pos).join(',')}`
-      const settled = signature === this.lastSignature
-      this.lastSignature = signature
+      const answer = breaks.map((item) => item.pos)
+      const settled =
+        stopped === this.lastStopped &&
+        answer.length === shown.length &&
+        answer.every((pos, index) => pos === shown[index])
+      this.lastStopped = stopped
       const sheets = this.padToWholeSheets(geometry, layout, settledLines)
       this.publishPages(geometry, layout, sheets)
       this.renderSheets(geometry, layout, sheets)

@@ -176,6 +176,21 @@ await sleep(300)
 
 let sawWorking = false
 let sawText = null
+// The bar is watched from inside the page, by every change made to it. Polling it from here every 50 ms
+// used to be enough only because every edit bought two solves with a full wait between them, so the
+// bar said it was working for over two seconds; one solve per edit on this short document is a few
+// tens of milliseconds, announced one painted frame before it starts, and a poll can fall either side.
+await evaluate(`(() => {
+  window.__layoutTimingWorking = null
+  const look = () => {
+    const el = document.querySelector('.pdoc-layout-timing')
+    if (el && el.classList.contains('working') && window.__layoutTimingWorking === null) {
+      window.__layoutTimingWorking = el.textContent.trim()
+    }
+  }
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
+  return true
+})()`)
 const typing = (async () => {
   for (const text of ['h', 'a', 'l', 'o']) {
     await call('Input.dispatchKeyEvent', { type: 'keyDown', text }, sessionId)
@@ -183,12 +198,12 @@ const typing = (async () => {
     await sleep(120)
   }
 })()
-// Watch the bar while the typing and the solve are going on.
+// Wait while the typing and the solve go on.
 for (let tick = 0; tick < 80; tick += 1) {
-  const now = await readTiming()
-  if (now?.working) {
+  const seen = await evaluate('window.__layoutTimingWorking')
+  if (seen !== null) {
     sawWorking = true
-    sawText = now.text
+    sawText = seen
     break
   }
   await sleep(50)
