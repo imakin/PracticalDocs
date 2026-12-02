@@ -66,9 +66,11 @@ const vuePlugins = {
 const licenseFile = () => ({
   name: 'pdoc-license-file',
   // Served in development as well, so the link in the About dialog is not a 404 on the one machine
-  // where it is looked at most.
+  // where it is looked at most. Under the base, where the dialog's `./LICENSE` resolves from a page at
+  // `/practicaldocs/`: a plugin's middleware sees the path before Vite takes the base off, so one
+  // mounted at `/LICENSE` was never reached, and Vite answered with the file wrapped as a module.
   configureServer(server) {
-    server.middlewares.use('/LICENSE', (_request, response) => {
+    server.middlewares.use(`${server.config.base}LICENSE`, (_request, response) => {
       response.setHeader('Content-Type', 'text/plain; charset=utf-8')
       response.end(readFileSync(`${process.cwd()}/LICENSE`, 'utf8'))
     })
@@ -92,8 +94,12 @@ const licenseFile = () => ({
  * stylesheet that CDN also served is deliberately not among them - it overrode the bundled one and
  * moved every formula wherever the CDN happened to answer (`src/components/editor/index.vue`).
  *
- * `cdnUrl` in `src/app.vue` is `./editor-external`, which resolves next to `index.html` in the built
- * site and to `/editor-external` beside `/practicaldocs` in development.
+ * `cdnUrl` in `src/app.vue` is `./editor-external`, which resolves next to the page: beside
+ * `index.html` in the built site, where the files are emitted, and to `/practicaldocs/editor-external`
+ * in development, where the middleware below is mounted under the base for that reason. It was
+ * mounted at `/editor-external`, which a plugin's middleware sees before Vite takes the base off, so
+ * no request the editor made ever reached it: each got the editor's own HTML page instead, and the
+ * player, the file icons and the diagrams never loaded on the dev server.
  */
 const EXTERNAL_ROOT = `${process.cwd()}/node_modules/@umoteam/editor-external`
 const EXTERNAL_FILES = [
@@ -115,7 +121,7 @@ const CONTENT_TYPES = {
 const editorExternal = (mode) => ({
   name: 'pdoc-editor-external',
   configureServer(server) {
-    server.middlewares.use('/editor-external', (request, response, next) => {
+    server.middlewares.use(`${server.config.base}editor-external`, (request, response, next) => {
       const file = decodeURIComponent((request.url || '').split('?')[0]).replace(/^\//, '')
       if (!EXTERNAL_FILES.includes(file)) {
         next()

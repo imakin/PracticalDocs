@@ -1,3 +1,16 @@
+### The Player, The File Icons And Mermaid Load From The Site's Own Copy
+
+- `Found By The Test Track`: on the dev server the audio and video player, the file icons and Mermaid never loaded. `cdnUrl` is `./editor-external`, which from the editor at `/practicaldocs/` asks for `/practicaldocs/editor-external/...`, but the dev server answered those files only at `/editor-external/...`: a plugin's middleware sees each path before Vite takes the base off, so the one mounted at `/editor-external` was never reached, and every request got the editor's own HTML page. The middleware is now mounted under the base, where the editor asks. `vite.config.js`.
+- `Found Next To It, Fixed With It`: the About dialog's licence link, `./LICENSE`, had the same mistake: on the dev server it showed the licence wrapped as a JavaScript module. Its middleware is mounted under the base too, and the link now gives the licence as text. `vite.config.js`.
+- `Found Next To It, Fixed With It`: the player's icons already came from the site's copy, but each time an audio or a video left the document the player asked Plyr's CDN for a blank video, `https://cdn.plyr.io/static/blank.mp4`, to stop the download (measured: deleting one audio and one video, two requests). It now loads an empty source, which stops the download as well and asks nothing of anyone. `src/utils/player.js`.
+- `The Built Site`: not built for this. With `base: './'` the build already puts the files in `editor-external/` beside `index.html`, where `./editor-external` resolves from the page, and `LICENSE` beside it; the build does not use the dev server's middleware, so nothing about it changes, apart from the blank video, which is the same code in both.
+- `What The Writer Sees`: on the dev server the player wraps each recording with its controls and icons, a file card shows its icon, Mermaid draws, and the licence link opens the licence. Taking an audio or a video out of a document no longer reaches cdn.plyr.io.
+- `Test script`: `tests/e2e/site-served-media.cdp.mjs`, test-track's, committed with this fix. Before the fix 13 of its checks fail; after, all 21 pass. It never takes a player out of the document, so the blank video was checked with a copy of it that deletes both players at the end: two requests to cdn.plyr.io before, no request at all after, and no error on the page.
+
+  ```bash
+  npm run test:stack -- run site-served-media
+  ```
+
 ### A New Footnote Starts Empty
 
 - `Found By The Test Track`: every footnote inserted with Insert > Footnote began with the text "[object PointerEvent]", in the footnote list and in its reference's hover text. The button handed its click event to the footnote command, which takes its first argument as the footnote's text. The command is now called with nothing. `src/components/menus/toolbar/insert/footnote.vue`.

@@ -85,6 +85,10 @@ export const player = async (container, cdnUrl) => {
     i18n: locales[locale.value],
     // The icon sprite from the same place as the player, not Plyr's own default of cdn.plyr.io.
     iconUrl: `${cdnUrl}/libs/plyr/plyr.svg`,
+    // What a player that is taken down loads in place of its recording, to stop the download. Plyr's
+    // default is a video on cdn.plyr.io, asked for each time an audio or video leaves the document.
+    // An empty source stops the download as well and asks nothing of anyone.
+    blankVideo: '',
     settings: [],
     tooltips: { controls: true },
     storage: { key: 'practicaldocs:player' },
