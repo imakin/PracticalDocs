@@ -1,3 +1,16 @@
+### Bold Lights Up As Soon As The Caret Is In Bold Text
+
+- `Found By The Test Track`: Bold lit up about half a second after a click into bold text, on the old code and after the toolbar fix alike. Measured on a copy of the writer's thesis with the CPU slowed four times: 300 to 380 ms. Three things were in the way.
+- `Changed, Every Click`: every toolbar button listened for a click outside its popup, and checked the list of places to ignore on every pointerdown anywhere in the page. One entry of that list is a selector, and each check ran `querySelectorAll` over the whole document - once per button, most of them with no popup at all. That was about 100 ms of every click on the thesis, before the editor could move the caret. A button now listens only while its popup is open. `src/components/menus/button.vue`.
+- `Changed, Every Toolbar Question`: answering "can this command run" for the toolbar made a new command manager for every question, and a new one collects the commands of every extension again: about 90 ms after every click. One manager is made once and asked about each state. `src/utils/settled-editor-reads.js`.
+- `Changed, The Wait`: the toolbar learned of a transaction two animation frames late, through the editor state `@tiptap/vue-3` makes reactive. Its answers are now made stale as soon as each transaction has been applied, so a button whose answer changed is redrawn before the next frame; one whose answer did not is still not redrawn. `src/utils/settled-editor-reads.js`.
+- `What The Writer Sees`: Bold, Italic, the alignment and list buttons and the rest follow the caret at once. On the thesis at four times slower, Bold lights up 108 ms after the click instead of 300 to 380, and goes out 96 ms after instead of 376. Typing a burst, a character reaches the screen sooner too: half a second in the middle of a burst instead of 1.3 s.
+- `Test script`: `tests/e2e/toolbar-follows-caret.cdp.mjs` types three words, the middle one bold with Ctrl+B, clicks into the plain words and into the bold one, and reads from the page the order of the selection changing, Bold's class changing and the animation frames: Bold must change before the first frame after the caret moved, going into bold text and coming out. It opens the Divider popup from the Insert tab and checks that a click inside it leaves it open and a click in the page closes it. Before: 6 of 8, Bold changes two frames after the caret (56 to 63 ms). After: 8 of 8, no frame in between (5 ms), three runs of three.
+
+  ```bash
+  npm run test:e2e:toolbar-follows-caret
+  ```
+
 ### The Spell Check Button Switches Spell Check In The Page
 
 - `Found While Measuring, Fixed When Asked`: the status bar's spell check button looked as if it worked - it turned itself off and on, its tooltip followed - but the page stayed spell checked. The button and the page both read `enableSpellcheck` of the document state, and `useState('document')` returns a ref of its own to every caller since it stopped persisting (`996ace0`): the button switched the status bar's copy, the page read the editor component's.

@@ -146,7 +146,8 @@
     "test:e2e:site-served-media": "node tests/e2e/site-served-media.cdp.mjs",
     "test:e2e:figure-picture-caption": "node tests/e2e/figure-picture-caption.cdp.mjs",
     "test:e2e:table-operations": "node tests/e2e/table-operations.cdp.mjs",
-    "test:e2e:spellcheck-toggle": "node tests/e2e/spellcheck-toggle.cdp.mjs"
+    "test:e2e:spellcheck-toggle": "node tests/e2e/spellcheck-toggle.cdp.mjs",
+    "test:e2e:toolbar-follows-caret": "node tests/e2e/toolbar-follows-caret.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

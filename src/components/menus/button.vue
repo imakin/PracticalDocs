@@ -449,15 +449,39 @@ const popupContentRef = ref(null)
 const togglePopup = (visible) => {
   emits('toggle-popup', visible)
 }
-onClickOutside(
-  popupContentRef,
-  () => {
-    emits('toggle-popup', false)
+/**
+ * Closing the popup on a click outside it, listened for only while the popup is open.
+ *
+ * `onClickOutside` checks its `ignore` list on every pointerdown anywhere in the page, and a selector in
+ * that list is a `querySelectorAll` over the whole document. Every button of the toolbar is one of
+ * these, most of them with no popup at all, so every click in the page ran that search once per
+ * button: on the writer's thesis, with the CPU slowed four times, about 100 ms of every click, before
+ * the editor could move the caret.
+ */
+let stopClickOutside = null
+watch(
+  () => props.popupVisible,
+  (visible) => {
+    stopClickOutside?.()
+    stopClickOutside = null
+    if (visible) {
+      stopClickOutside = onClickOutside(
+        popupContentRef,
+        () => {
+          emits('toggle-popup', false)
+        },
+        {
+          ignore: [popupHandleRef, '.pdoc-popup'],
+        },
+      )
+    }
   },
-  {
-    ignore: [popupHandleRef, '.pdoc-popup'],
-  },
+  { immediate: true },
 )
+onBeforeUnmount(() => {
+  stopClickOutside?.()
+  stopClickOutside = null
+})
 </script>
 
 <style lang="less" scoped>

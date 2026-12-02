@@ -1,8 +1,8 @@
 import { CommandManager, getAttributes, isActive } from '@tiptap/core'
-import { computed, customRef, getCurrentInstance, watch } from 'vue'
+import { computed, getCurrentInstance, shallowRef } from 'vue'
 
 /**
- * The toolbar redraws a button only when what the button shows has changed.
+ * The toolbar redraws a button only when what the button shows has changed, and at once.
  *
  * `@tiptap/vue-3` makes `editor.state` reactive: two frames after every transaction, every component
  * that read it while rendering renders again. Every toolbar button reads it, through
@@ -12,17 +12,11 @@ import { computed, customRef, getCurrentInstance, watch } from 'vue'
  * times, and 3.9 s after ten typed quickly. A character typed into a sentence changes none of those
  * answers.
  *
- * So a read made while a component renders is answered twice:
- *
- * - **the answer returned** is worked out from the view's state, which is not reactive, so it is
- *   always the current one and reading it subscribes to nothing;
- * - **the subscription** is to a computed of the same question over the reactive state. When the
- *   state moves, Vue recomputes it, and redraws the component only if the answer is different.
- *
- * The reactive state is announced two frames late, so a component can render in between with an
- * answer newer than the one its computed holds. That read is noted, and when the state is next
- * announced the component is redrawn whatever the computed says, so what it shows is never older
- * than the state.
+ * So a read made while a component renders goes through a computed of the same question, over the
+ * view's state. Every transaction makes those computeds stale - at once, when the transaction has
+ * been applied, not two frames later - and Vue redraws a component only if one of its answers is
+ * different. Bold lights up in the same task as the click that put the caret in bold text, before the
+ * next frame is painted; it used to wait two frames, and then for the whole toolbar to be redrawn.
  *
  * Reads made anywhere else - a command, a click handler, a watcher, a computed first read outside a
  * render - go to Tiptap unchanged, and subscribe to the reactive state exactly as before. So does a
@@ -71,50 +65,28 @@ export const settleEditorReads = (editor) => {
   if (!editor || editor.__settledReads) return
   editor.__settledReads = true
 
-  const entries = new Map()
-  // Entries a component rendered with an answer newer than their computed.
-  const ahead = new Set()
+  // Moved on by every transaction, after the view holds the new state.
+  const moved = shallowRef(0)
+  editor.on('transaction', () => {
+    moved.value += 1
+  })
 
+  const entries = new Map()
   const entryFor = (key, evaluate, equal) => {
     let entry = entries.get(key)
     if (entry) return entry
-    let fire = null
-    entry = {
-      settled: computed((previous) => {
-        const next = evaluate(editor.state)
-        return previous !== undefined && equal(previous, next) ? previous : next
-      }),
-      redraw: customRef((track, trigger) => {
-        fire = trigger
-        return {
-          get: () => track(),
-          set: () => {},
-        }
-      }),
-      fire: () => fire?.(),
-    }
+    entry = computed((previous) => {
+      void moved.value
+      const next = evaluate(editor.view.state)
+      return previous !== undefined && equal(previous, next) ? previous : next
+    })
     entries.set(key, entry)
     return entry
   }
 
   // Only ever called while a component renders, with a key; anything else goes to Tiptap itself.
-  const read = (key, evaluate, equal = Object.is) => {
-    const current = evaluate(editor.view.state)
-    const entry = entryFor(key, evaluate, equal)
-    // Subscribed to both: the settled answer, and the redraw an answer read ahead of it asks for.
-    void entry.redraw.value
-    if (!equal(entry.settled.value, current)) ahead.add(entry)
-    return current
-  }
-
-  watch(
-    () => editor.state,
-    () => {
-      for (const entry of ahead) entry.fire()
-      ahead.clear()
-    },
-    { flush: 'pre' },
-  )
+  const read = (key, evaluate, equal = Object.is) =>
+    entryFor(key, evaluate, equal).value
 
   const tiptapIsActive = editor.isActive.bind(editor)
   editor.isActive = (nameOrAttributes, attributesOrUndefined) => {
@@ -142,14 +114,24 @@ export const settleEditorReads = (editor) => {
   }
 
   // `can()` and `can().chain()...run()` are recorded call by call and answered at the end of the
-  // chain, on a command manager that reads the given state instead of the reactive one.
+  // chain, on a command manager that reads the given state instead of the reactive one. One manager,
+  // made once: a new one collects the commands of every extension again, and doing that for every
+  // question was 90 ms of every click in the thesis with the CPU slowed four times.
   const tiptapCan = editor.can.bind(editor)
+  const manager = new CommandManager({ editor, state: editor.view.state })
+  const canOn = (state, path) => {
+    const before = manager.customState
+    manager.customState = state
+    try {
+      return replay(manager.can(), path)
+    } finally {
+      manager.customState = before
+    }
+  }
   const answer = (path) => {
     const key = keyOf(['can', path])
     if (key === null) return replay(tiptapCan(), path)
-    return read(key, (state) =>
-      replay(new CommandManager({ editor, state }).can(), path),
-    )
+    return read(key, (state) => canOn(state, path))
   }
   // Each call of a chain is recorded on its own copy of the path, so a chain kept and continued
   // twice records two chains.
