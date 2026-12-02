@@ -1,3 +1,13 @@
+### The Table Tab's Buttons, Driven By Hand
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: the table tests built their tables with commands, and none pressed Insert Row, Insert Column, Delete Row, Delete Column, Merge Cells or Split Cell.
+- `Test script`: `tests/e2e/table-operations.cdp.mjs`, by mouse and keyboard only, on the shared harness: a 3 x 3 table chosen on the Insert Table grid and typed cell by cell with Tab; Insert Row Below and Insert Column After with the caret in a known cell, each checked for where the new row or column went and that no other cell moved; Delete Column and Delete Row, each answered in its confirmation dialog; two cells selected by dragging across them and merged; the document saved to the test's own storage server, New Document, opened again through the Open dialog, the merged cell checked; then Split Cell. It saves under a name of its own, removed before the run and on every way out.
+- `Checked`: 14 of 14 on the working tree. Three breaks made on purpose in a copy of the editor were each caught: Insert Row Below putting the row above (4 fail), Delete Row's confirmation deleting nothing (4 fail), a merged cell read back as one column (2 fail).
+
+  ```bash
+  npm run test:stack -- run table-operations
+  ```
+
 ### A Picture From The Insert Tab, Captioned, Numbered, Saved And Opened
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test inserted a picture through the Insert tab or opened the Caption dialog; the tests that hold pictures built them with `setImage` and a hand-made upload.
