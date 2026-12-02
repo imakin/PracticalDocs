@@ -22,25 +22,61 @@ const TABLE_NODE_TYPES = new Set([
   'tableHeader',
 ])
 
-/** True when `pos` sits anywhere inside a table, however deeply nested. */
+/**
+ * Where the tables of a document are: the start and end of each outermost table, in document order,
+ * as one flat list `[start, end, start, end, ...]`.
+ *
+ * Worked out once for each document and kept for as long as the document is. The question is asked
+ * for every heading in the document - the floating contents asks it after every transaction, the
+ * contents block and the cross-references when they rebuild - and answering it with `doc.resolve`
+ * for each heading walked the document from its first block every time: on a thesis with about 1300
+ * headings that was 46 ms of every character typed, with the CPU slowed four times. A table inside a
+ * table lies inside the outer one's range, so only the outermost are kept. Text blocks are not walked
+ * into: their content is inline, and a table is a block.
+ */
+const tableRangesOfDocument = new WeakMap()
+
+const tableRanges = (doc) => {
+  let ranges = tableRangesOfDocument.get(doc)
+  if (ranges) {
+    return ranges
+  }
+  ranges = []
+  doc.descendants((node, pos) => {
+    if (TABLE_NODE_TYPES.has(node.type.name)) {
+      ranges.push(pos, pos + node.nodeSize)
+      return false
+    }
+    return !node.isTextblock
+  })
+  tableRangesOfDocument.set(doc, ranges)
+  return ranges
+}
+
+/**
+ * True when `pos` sits anywhere inside a table, however deeply nested: strictly between the start and
+ * the end of a table, which is where every position whose ancestors include the table lies. The
+ * positions right before and right after a table are outside it.
+ */
 export const isInsideTable = (doc, pos) => {
   if (!doc || typeof pos !== 'number' || pos < 0 || pos > doc.content.size) {
     return false
   }
-  let resolved
-  try {
-    resolved = doc.resolve(pos)
-  } catch {
-    return false
-  }
-  const { depth: innermost } = resolved
-  for (let depth = innermost; depth > 0; depth -= 1) {
-    const { name } = resolved.node(depth).type
-    if (TABLE_NODE_TYPES.has(name)) {
-      return true
+  const ranges = tableRanges(doc)
+  // The last table starting before `pos`; `pos` is inside a table only if it is inside that one.
+  let low = 0
+  let high = ranges.length / 2 - 1
+  let last = -1
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (ranges[middle * 2] < pos) {
+      last = middle
+      low = middle + 1
+    } else {
+      high = middle - 1
     }
   }
-  return false
+  return last >= 0 && pos < ranges[last * 2 + 1]
 }
 
 /**

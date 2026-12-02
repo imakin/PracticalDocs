@@ -1,3 +1,14 @@
+### Whether A Heading Is In A Table Is Answered From One List Of Tables
+
+- `Measured For The Writer`: the floating contents asks, after every transaction, which headings are sections of the document - those not inside a table - and it asked it with a `doc.resolve` for every heading, each of which walked the document from its first block. On a copy of the writer's thesis, 1296 headings, of which the contents lists 74, with the CPU slowed four times: 48 ms of every character typed, in a document where nothing else took as much.
+- `Changed`: `isInsideTable` reads where the tables are from a list of the outermost tables of the document, worked out once for each document - one walk over its blocks, not into text - and kept for as long as the document is. A position is inside a table when it lies strictly between a table's start and end. The contents block, the document map, the PDF outline, `getTableOfContents()` and the cross-references ask the same question and share the list. `src/utils/heading-scope.js`.
+- `What The Writer Sees`: the same contents, numbering and cross-references; a character typed costs about 47 ms less with the CPU slowed four times.
+- `Test script`: `tests/unit/heading-scope.test.mjs` answers every position of a document with tables at the top, inside a quotation and inside each other, and checks each answer against the ancestors of the position, the rule it replaced; then the same for a document changed by putting a table at its start, and that `sectionHeadings` leaves out the headings in tables.
+
+  ```bash
+  node --test tests/unit/heading-scope.test.mjs
+  ```
+
 ### A List Item Works Out Its Number Only When A List Changes
 
 - `Measured For The Writer`: every list item in the document worked out what list it is in and what number it shows two frames after every transaction - after every character typed anywhere, in a list or not - because it read the editor's reactive state. On a copy of the writer's thesis, 95 items, with the CPU slowed four times: 18 ms of every character typed quickly, and 310 ms at once when the typing paused.
