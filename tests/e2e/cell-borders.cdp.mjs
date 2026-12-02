@@ -1,317 +1,220 @@
 /**
- * A cell draws the sides the writer chose, and only those.
+ * A cell draws the sides the writer chose, and only those, and keeps them through a save and an open.
  *
  * Every table came out as the same full grid. A thesis rarely wants one: the house rule is a line
  * above and below and nothing else, and an equation written as a table wants no lines at all, with
  * the number in a cell of its own. The Border Color entry that stood in the menu set an attribute
  * the cell schema never declared, so it did nothing, and it had been commented out of both toolbars.
  *
- * The fixture is built by setting content, which is setup. Everything the test is actually about -
- * selecting the cells and choosing the borders - is done with the mouse, on the real controls, the
- * way a writer does it.
+ * An earlier version drove the border controls by mouse but built its table with `setContent`, and its
+ * "saved and opened again" was `getHTML` fed back to `setContent`: the real save, the stored file and
+ * the Open dialog never took part. This one does all of it the way the writer does:
  *
- * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
+ * - a 2 x 2 table chosen on the Insert Table grid and typed;
+ * - every cell selected by dragging across the table, and a choice made in Table > Cell Borders: No
+ *   Borders, then Top and Bottom Only, then All Borders, each checked on every side of every cell;
+ * - after No Borders and after Top and Bottom Only, the document saved with the save popup's Save to
+ *   the test's own storage server, New Document, and opened again through the Open dialog: the sides
+ *   come back as they were chosen.
+ *
+ * The test saves under a name of its own, removed before the run and on every way out, and opens no
+ * other document.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL. Per adr/0006 there is no built-in fallback.
  */
-import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { openEditor, request, required, sleep } from './lib/harness.mjs'
 
-import WebSocket from 'ws'
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DOC = 'pdoc-test-cell-borders'
+const removeOwnDocument = () => request('DELETE', `${STORAGE}/api/documents/${DOC}`).catch(() => null)
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const SHOTS = path.join(__dirname, '..', 'screenshots')
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
-  }
-  return value
-}
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version?.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
   process.exit(1)
 }
-const { webSocketDebuggerUrl } = await version.json()
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 128 * 1024 * 1024 })
-const pending = new Map()
-await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej) })
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
+await removeOwnDocument()
+
+const t = await openEditor({ name: 'cell-borders', serverUrl: `${STORAGE}/api/documents/save` })
+t.atExit(removeOwnDocument)
+const { evaluate, click, clickAt, mouse, type, key, check, byText } = t
+
+// ---------------------------------------------------------------------------------------------
+// Controls, found by the words on them the way the writer finds them.
+// ---------------------------------------------------------------------------------------------
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
+const ribbonButton = (text) =>
+  `[...document.querySelectorAll('.pdoc-menu-button, .pdoc-ribbon button, button')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().toLowerCase() === ${JSON.stringify(text.toLowerCase())})`
+const ribbonTab = (name) => byText('.pdoc-ribbon-tabs-item', name)
+const menuEntry = (text) =>
+  `[...document.querySelectorAll('[class*="dropdown__item"], li')].filter((el) => el.offsetParent && (el.textContent || '').trim() === ${JSON.stringify(text)}).sort((a, b) => a.textContent.length - b.textContent.length)[0]`
+const STATUS = `[...document.querySelectorAll('button')].find((el) => el.offsetParent && /^(Unsaved|Saved)/.test((el.textContent || '').trim()))`
+const FILE_NAME = `[...document.querySelectorAll('.pdoc-server-url-field')].find((el) => el.offsetParent && (el.querySelector('.pdoc-server-url-label')?.textContent || '').startsWith('File Name'))?.querySelector('input')`
+const dialogButton = (header, text) => `(() => {
+  const head = [...document.querySelectorAll('[class*="dialog__header"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(header)}))
+  let box = head
+  const find = (el) => [...el.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(text)})
+  while (box && !find(box)) box = box.parentElement
+  return box ? find(box) : null
+})()`
+const rowButton = (name) => `(() => {
+  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(name)}))
+  return row ? [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open Document') : null
+})()`
+
+const until = async (expression, { tries = 40, every = 300 } = {}) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(every)
   }
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
-  })
-
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-// The viewport is pinned before anything else, so the verdict does not depend on how wide a window
-// was left. Unpinned, a headless browser's 800x600 put the floating contents over the table and the
-// ribbon's entries out of reach, and this test failed on a correct editor (2026-12-01).
-await call('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }, sessionId)
-await call('Runtime.enable', {}, sessionId)
-await call('Page.enable', {}, sessionId)
-
-const PERSISTED_KEYS = [
-  'practicaldocs:default:document',
-  'practicaldocs:profiles',
-  'practicaldocs:server-url',
-  'practicaldocs:server-url-2',
-]
-let persistedBefore = null
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
+  return false
+}
+const messages = () => evaluate(`[...document.querySelectorAll('[class*="message"]')].filter((el) => el.offsetParent).map((el) => (el.textContent || '').trim()).filter(Boolean)`)
+const newMessage = async (before) => {
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(500)
+    const text = (await messages()).find((m) => !before.includes(m) && !/saving/i.test(m))
+    if (text) return text
   }
-  return r.result.value
+  return ''
 }
-const finish = async (code) => {
-  if (persistedBefore) {
-    await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) ri(k); else si(k, v) }
-      return true
-    })()`).catch(() => {})
+const openStatusPopup = async () => {
+  await click('the save status button', STATUS)
+  await until(button('Open Document...'))
+}
+// Saved, a New Document, and opened again: the whole round trip a writer makes, by the controls.
+const saveAndOpenAgain = async (label) => {
+  await openStatusPopup()
+  const spot = await t.centreOf(FILE_NAME)
+  await clickAt(spot.x, spot.y, { clickCount: 3 })
+  await type(DOC)
+  await sleep(300)
+  const before = await messages()
+  await click('Save', button('Save'))
+  const said = await newMessage(before)
+  check(`${label}: the save reached the test's own server`, said.includes(DOC), said)
+  await clickAt(1500, 600)
+  await sleep(600)
+  await openStatusPopup()
+  await click('New Document', button('New Document'))
+  await sleep(600)
+  await click('the confirmation', dialogButton('Create New Document?', 'New Document'))
+  await sleep(1500)
+  check(`${label}: New Document leaves no table`, !(await evaluate(`!!document.querySelector('.pdoc-page-content table')`)))
+  await openStatusPopup()
+  await click('Open Document...', button('Open Document...'))
+  await until(rowButton(DOC), { tries: 30 })
+  await click(`the row of ${DOC}`, rowButton(DOC))
+  await sleep(900)
+  if (await evaluate(`!!(${dialogButton('Replace the current document?', 'Open Document')})`)) {
+    await click('the confirmation', dialogButton('Replace the current document?', 'Open Document'))
   }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
+  const opened = await until(`document.querySelector('.pdoc-page-content table')`)
+  await t.waitForLayout()
+  check(`${label}: the document opened again through the Open dialog`, opened)
 }
-let bailing = false
-process.on('uncaughtException', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
-process.on('unhandledRejection', async (e) => { if (bailing) return; bailing = true; console.error('\nRESULT: FAILED -- unexpected error'); console.error(e?.stack || String(e)); await finish(1) })
-// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
-process.on('SIGINT', () => finish(130))
-process.on('SIGTERM', () => finish(143))
 
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
-}
-await sleep(2000)
-const wired = await evaluate(`(() => {
-  let el = document.querySelector('.ProseMirror')
-  while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
-  while (inst) {
-    const p = inst.provides || {}
-    if (p.editor?.value?.state) { window.__ed = p.editor.value; window.__p = p; break }
-    inst = inst.parent
+// Every cell: its words, where it is, and the width of each side as the browser draws it.
+const cellBoxes = () => evaluate(`(() => [...document.querySelectorAll('.pdoc-page-content table td, .pdoc-page-content table th')].map((td) => {
+  const r = td.getBoundingClientRect()
+  const style = getComputedStyle(td)
+  return {
+    text: td.textContent.trim(),
+    x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2),
+    sides: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map((w) => Number.parseFloat(w)),
   }
-  return window.__ed ? 'OK' : 'NO_EDITOR'
-})()`)
-assert.equal(wired, 'OK', `could not reach the editor internals: ${wired}`)
-persistedBefore = await evaluate(`(() => {
-  const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
-})()`)
-// No real server can be reached while this runs: the first Server API URL points at a name under
-// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
-await evaluate(`(() => {
-  localStorage.setItem('practicaldocs:server-url', 'http://cell-borders.invalid/api/documents/save')
-  localStorage.removeItem('practicaldocs:server-url-2')
-  return true
-})()`)
+}))()`)
+const show = (cells) => JSON.stringify(cells.map((c) => `${c.text}:${c.sides.join('/')}`))
+const allSides = (cells) => cells.length === 4 && cells.every((c) => c.sides.every((w) => w > 0))
+const noSides = (cells) => cells.length === 4 && cells.every((c) => c.sides.every((w) => w === 0))
+const topAndBottom = (cells) => cells.length === 4 && cells.every((c) => c.sides[0] > 0 && c.sides[2] > 0 && c.sides[1] === 0 && c.sides[3] === 0)
+const WORDS = ['kiri atas', 'kanan atas', 'kiri bawah', 'kanan bawah']
+const sameWords = (cells) => JSON.stringify(cells.map((c) => c.text)) === JSON.stringify(WORDS)
 
-const failures = []
-const check = (label, condition, detail) => {
-  console.log(`  ${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!condition) failures.push(label)
-}
-// ---- the pointer ------------------------------------------------------------------------------
-const pointer = async (type, x, y, extra = {}) =>
-  call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra }, sessionId)
-
-const clickAt = async (x, y) => {
-  await pointer('mouseMoved', x, y, { button: 'none', buttons: 0 })
-  await sleep(100)
-  await pointer('mousePressed', x, y, { buttons: 1 })
-  await sleep(60)
-  await pointer('mouseReleased', x, y, { buttons: 0 })
-  await sleep(400)
-}
-
-const locate = (expression) => evaluate(`(() => {
-  const found = (${expression})
-  if (!found) return null
-  const box = found.getBoundingClientRect()
-  if (box.width === 0 || box.height === 0) return null
-  return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }
-})()`)
-
-const clickWhenReady = async (label, expression, tries = 30) => {
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    const at = await locate(expression)
-    if (at) {
-      await clickAt(at.x, at.y)
-      return at
-    }
-    await sleep(400)
-  }
-  throw new Error(`could not find ${label} to click`)
-}
-
-// ---- the fixture ------------------------------------------------------------------------------
-await evaluate(`(async () => {
-  const cell = (text) => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
-  const row = (a, b) => ({ type: 'tableRow', content: [cell(a), cell(b)] })
-  window.__ed.commands.setContent({
-    type: 'doc',
-    content: [
-      { type: 'paragraph', content: [{ type: 'text', text: 'Sebelum tabel.' }] },
-      { type: 'table', content: [row('kiri atas', 'kanan atas'), row('kiri bawah', 'kanan bawah')] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'Sesudah tabel.' }] },
-    ],
-  })
-  await new Promise((r) => setTimeout(r, 2500))
-  return true
-})()`)
-
-const cellBoxes = () => evaluate(`(() => {
-  return [...document.querySelectorAll('.ProseMirror table td')].map((td) => {
-    const r = td.getBoundingClientRect()
-    const style = getComputedStyle(td)
-    return {
-      text: td.textContent.trim().slice(0, 12),
-      x: Math.round(r.left + r.width / 2),
-      y: Math.round(r.top + r.height / 2),
-      top: style.borderTopWidth, right: style.borderRightWidth,
-      bottom: style.borderBottomWidth, left: style.borderLeftWidth,
-    }
-  })
-})()`)
-
-const before = await cellBoxes()
-console.log('\nCase A: a fresh table is the full grid it always was')
-check('the table has four cells', before.length === 4, `${before.length} cells`)
-check(
-  'and every side of every cell draws a line',
-  before.every((c) => [c.top, c.right, c.bottom, c.left].every((w) => Number.parseFloat(w) > 0)),
-  JSON.stringify(before.map((c) => [c.top, c.right, c.bottom, c.left].join('/'))),
-)
-
-// Select every cell the way a writer does: press in the first and drag to the last.
+// Every cell selected the way a writer does it: pressed in the first and dragged to the last.
 const dragAcross = async () => {
+  await click('the Table tab of the ribbon', ribbonTab('Table'))
+  await sleep(300)
   const cells = await cellBoxes()
-  const first = cells[0]
+  const [first] = cells
   const last = cells[cells.length - 1]
-  await pointer('mouseMoved', first.x, first.y, { button: 'none', buttons: 0 })
-  await pointer('mousePressed', first.x, first.y, { buttons: 1 })
-  await sleep(120)
-  await pointer('mouseMoved', last.x, last.y, { buttons: 1 })
-  await sleep(120)
-  await pointer('mouseReleased', last.x, last.y, { buttons: 0 })
+  await mouse('mouseMoved', first.x, first.y)
+  await sleep(100)
+  await mouse('mousePressed', first.x, first.y, 'left', 1)
+  for (let i = 1; i <= 6; i += 1) {
+    await mouse('mouseMoved', Math.round(first.x + ((last.x - first.x) * i) / 6), Math.round(first.y + ((last.y - first.y) * i) / 6))
+    await sleep(50)
+  }
+  await mouse('mouseReleased', last.x, last.y, 'left', 1)
   await sleep(500)
-  return evaluate(`(() => document.querySelectorAll('.ProseMirror td.selectedCell, .ProseMirror th.selectedCell').length)()`)
-}
-const selected = await dragAcross()
-check('dragging across the table selects every cell', selected === 4, `${selected} selected`)
-
-// ---- the control ------------------------------------------------------------------------------
-const openBordersMenu = async () => {
-  await clickWhenReady('the Table tab', `
-    [...document.querySelectorAll('div, span, button')]
-      .filter((el) => el.textContent.trim() === 'Table' && el.children.length === 0)[0]
-  `)
-  await clickWhenReady('the Cell Borders control', `
-    [...document.querySelectorAll('button, .pdoc-button, [class*=menus-button]')]
-      .filter((el) => el.textContent.includes('Cell Borders'))
-      .sort((a, b) => a.textContent.length - b.textContent.length)[0]
-  `)
+  return evaluate(`document.querySelectorAll('.pdoc-page-content td.selectedCell, .pdoc-page-content th.selectedCell').length`)
 }
 const chooseBorder = async (label) => {
-  await openBordersMenu()
-  await clickWhenReady(`the ${label} entry`, `
-    [...document.querySelectorAll('li, .pdoc-dropdown__item, div')]
-      .filter((el) => el.textContent.trim() === ${JSON.stringify(label)})
-      .sort((a, b) => a.textContent.length - b.textContent.length)[0]
-  `)
+  await click('Cell Borders', ribbonButton('Cell Borders'))
+  await until(menuEntry(label), { tries: 20 })
+  await click(`the ${label} entry`, menuEntry(label))
   await sleep(700)
 }
 
-console.log('\nCase B: No Borders leaves a table with no lines at all')
-await chooseBorder('No Borders')
-const bare = await cellBoxes()
-check(
-  'no cell draws a line on any side',
-  bare.every((c) => [c.top, c.right, c.bottom, c.left].every((w) => Number.parseFloat(w) === 0)),
-  JSON.stringify(bare.map((c) => [c.top, c.right, c.bottom, c.left].join('/'))),
-)
-// Saved and opened again. Asserting on the markup would be asserting on a spelling: four sides all
-// set to none come back out of the browser as the shorthand, with not one longhand left to match.
-// What matters is that the table is still bare when the writer opens the file tomorrow.
-const roundTrip = await evaluate(`(async () => {
-  const html = window.__ed.getHTML()
-  window.__ed.commands.setContent('<p>kosong</p>')
-  await new Promise((r) => setTimeout(r, 400))
-  window.__ed.commands.setContent(html)
-  await new Promise((r) => setTimeout(r, 1200))
-  return [...document.querySelectorAll('.ProseMirror table td')].map((td) => {
-    const style = getComputedStyle(td)
-    return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].join('/')
-  })
-})()`)
-check(
-  'and it is still bare after the document is saved and opened again',
-  roundTrip.length === 4 && roundTrip.every((sides) => sides === '0px/0px/0px/0px'),
-  JSON.stringify(roundTrip),
-)
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase A: a table made on the grid is the full grid it always was')
 
-console.log('\nCase C: Top and Bottom Only is the rule a thesis asks for')
-await dragAcross()
-await chooseBorder('Top and Bottom Only')
-const ruled = await cellBoxes()
-check(
-  'the lines above and below are back',
-  ruled.every((c) => Number.parseFloat(c.top) > 0 && Number.parseFloat(c.bottom) > 0),
-  JSON.stringify(ruled.map((c) => `${c.top}/${c.bottom}`)),
-)
-check(
-  'and the sides stay off',
-  ruled.every((c) => Number.parseFloat(c.left) === 0 && Number.parseFloat(c.right) === 0),
-  JSON.stringify(ruled.map((c) => `${c.left}/${c.right}`)),
-)
-
-console.log('\nCase D: All Borders puts the grid back')
-await dragAcross()
-await chooseBorder('All Borders')
-const grid = await cellBoxes()
-check(
-  'every side draws again',
-  grid.every((c) => [c.top, c.right, c.bottom, c.left].every((w) => Number.parseFloat(w) > 0)),
-  JSON.stringify(grid.map((c) => [c.top, c.right, c.bottom, c.left].join('/'))),
-)
-
-const shot = await call('Page.captureScreenshot', { format: 'png' }, sessionId)
-await mkdir(SHOTS, { recursive: true })
-await writeFile(path.join(SHOTS, 'cell-borders.png'), Buffer.from(shot.data, 'base64'))
-console.log('\nscreenshot written to tests/screenshots/cell-borders.png')
-
-if (failures.length) {
-  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
-  failures.forEach((f) => console.log(`  - ${f}`))
-  await finish(1)
+await click('the empty page', `document.querySelector('.ProseMirror p')`)
+await type('Sebelum tabel.')
+await key('Enter')
+await click('the Table tab of the ribbon', ribbonTab('Table'))
+await sleep(500)
+await click('Insert Table', ribbonButton('Insert Table'))
+await until(`document.querySelector('.pdoc-table-grid .row .cell')?.offsetParent`)
+const corner = await t.centreOf(`document.querySelectorAll('.pdoc-table-grid .row')[1]?.querySelectorAll('.cell')[1]`)
+await mouse('mouseMoved', corner.x - 15, corner.y - 15)
+await sleep(150)
+await mouse('mouseMoved', corner.x, corner.y)
+await sleep(200)
+await clickAt(corner.x, corner.y)
+await until(`document.querySelector('.pdoc-page-content table')`)
+await sleep(500)
+for (let i = 0; i < WORDS.length; i += 1) {
+  await type(WORDS[i])
+  if (i < WORDS.length - 1) await key('Tab')
+  await sleep(60)
 }
-console.log('\nRESULT: PASSED -- a cell draws the sides the writer chose.')
-await finish(0)
+await t.waitForLayout()
+const a = await cellBoxes()
+check('the table has the four cells typed', sameWords(a), show(a))
+check('and every side of every cell draws a line', allSides(a), show(a))
+check('dragging across the table selects every cell', (await dragAcross()) === 4)
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase B: No Borders leaves no line at all, and still none after a save and an open')
+
+await chooseBorder('No Borders')
+const b = await cellBoxes()
+check('no cell draws a line on any side', noSides(b), show(b))
+await saveAndOpenAgain('No Borders')
+const b2 = await cellBoxes()
+check('the table is still bare, with its words', noSides(b2) && sameWords(b2), show(b2))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase C: Top and Bottom Only, the rule a thesis asks for, also survives a save and an open')
+
+check('dragging across the opened table selects every cell', (await dragAcross()) === 4)
+await chooseBorder('Top and Bottom Only')
+const c = await cellBoxes()
+check('the lines above and below are drawn, the sides are not', topAndBottom(c), show(c))
+await saveAndOpenAgain('Top and Bottom Only')
+const c2 = await cellBoxes()
+check('they come back as chosen', topAndBottom(c2) && sameWords(c2), show(c2))
+await t.shoot('cell-borders.png')
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase D: All Borders puts the grid back')
+
+check('dragging across the table selects every cell', (await dragAcross()) === 4)
+await chooseBorder('All Borders')
+const d = await cellBoxes()
+check('every side draws again', allSides(d), show(d))
+
+await t.done('a cell draws the sides the writer chose, and keeps them through a save and an open.')

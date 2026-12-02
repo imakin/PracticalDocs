@@ -1,3 +1,13 @@
+### cell-borders Builds Its Table By Hand And Saves And Opens For Real
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the border controls were already driven by the mouse, but the table came from `setContent` and "saved and opened again" was `getHTML` fed back to `setContent`, so the stored file and the Open dialog never took part.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a 2 x 2 table chosen on the Insert Table grid and typed; every cell selected by dragging across the table and a choice made in Table > Cell Borders: No Borders, Top and Bottom Only, All Borders, each checked on every side of every cell; after No Borders and after Top and Bottom Only, the save popup's Save to the test's own storage server, New Document and the Open dialog, and the sides checked as chosen. Now also the thesis rule, Top and Bottom Only, is checked after a save and an open, not only No Borders.
+- `Checked`: 16 of 16 on HEAD, twice. Two breaks made on purpose in a copy of HEAD were each caught: a stored side not read back (2 fail; the opened table is the full grid again), and Top and Bottom Only leaving the sides drawn (2 fail).
+
+  ```bash
+  npm run test:stack -- run cell-borders
+  ```
+
 ### table-caption-removal Saves And Opens Through The Real Controls
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test's "saving and reopening" was `getHTML` fed back to `setContent`, its tables and its legacy document came from `setContent`, and it asked the caption command directly whether it applied to a table. The real save, the stored file, the Open dialog and the Caption button never took part, though a save and an open were exactly what grew the table by a row.
