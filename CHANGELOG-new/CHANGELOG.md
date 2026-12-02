@@ -1,3 +1,7 @@
+### The Test Plan: P2, Second Round
+
+- `Updated`: `tests/TEST-PLAN.md` section 2f (the four new tests, what each was shown to catch, the breaks that rightly broke nothing, and four app findings: footnotes begin as "[object PointerEvent]", the external files are not served where the editor asks on the dev server, a flowchart is never drawn, PlantUML cannot be drawn), the requirement map, and P2 items 14 and 15.
+
 ### cell-borders Builds Its Table By Hand And Saves And Opens For Real
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the border controls were already driven by the mouse, but the table came from `setContent` and "saved and opened again" was `getHTML` fed back to `setContent`, so the stored file and the Open dialog never took part.

@@ -448,6 +448,58 @@ clean-up step run first on every way out, with a 20 s limit, a throw or a time-o
 self-check has a sixth case, a test that names its own server, and in every case checks that the
 clean-up ran: 55/55.
 
+## 2f. P2, second round: features a thesis uses that no test reached (2026-12-01, uncommitted)
+
+Four new tests, each by mouse and keyboard only on the shared harness, each shown able to fail by
+breaking in a copy of the editor what it guards. No application code was changed. The two that save
+do it to the test's own storage server under a name of their own. A file chooser is the browser's own:
+the tests answer it through the DevTools protocol's chooser interception, the moment it opens. The
+chooser's input element is held only by the editor's closure, and a wait of a tenth of a second once
+let it be collected before the answer came.
+
+| Test | What it does | Working tree | Breaks caught |
+|---|---|---|---|
+| `figure-picture-caption` | Insert > Image with a PNG of its own; Caption refused off a picture and offered on it; the caption typed; a sentence under it given the Figure profile ("Figure 1.1"); saved, New Document, opened: the bytes on the server, a relative path, the picture, caption and number back | 20/20 | caption dropped (4 fail), a clicked picture not a figure (2), pictures not pointed back at their server on opening (1) |
+| `table-operations` | a 3 x 3 table from the grid, typed with Tab; Insert Row Below, Insert Column After, Delete Column and Delete Row through their confirmation; two cells dragged across and merged; saved, opened, merge checked; Split Cell | 14/14 | row inserted above (4), Delete Row's confirmation deleting nothing (4), a merged cell read back unmerged (2) |
+| `footnotes` | two footnotes from Insert > Footnote, the second in front of the first; order, list, hover text; saved, opened; the first taken out with Backspace | **8/14**, finding 2f.1 | with the one-line fix, 14/14; then numbers not renumbered (2), removal not noticed (2), references not read back (3). With capitalize-2's fix of 2f.1: 14/14, twice |
+| `site-served-media` | Insert > Audio and Insert > Video with recordings of its own, Insert > File with a PDF, Tools > Mermaid; each file of the site's own copy asked for and answered with the right type; the document cleared, taking both players down; no request to another host | **9/22**, finding 2f.2 | with the files where the editor asks for them (a stand-in in the copy), all green; then the player's icons left at Plyr's CDN (3 fail, one of them the request to cdn.plyr.io), a wrong file-icon path (2). With capitalize-2's fix of 2f.2: 21/21, three times; without its `blankVideo: ''`, taking the players down asks cdn.plyr.io for a blank video twice (2 fail) |
+
+Breaks that broke nothing, and the test rightly stayed green: an upload that keeps only a tab-local
+address (the save rescues the bytes from the tab before it writes); removing the step that deletes an
+orphaned footnote (the list is rebuilt from the references on every change); a stored footnote entry
+not read back (each reference carries its footnote's text, and the list is rebuilt from it).
+
+**2f.1 Every footnote begins as "[object PointerEvent]".** `src/components/menus/toolbar/insert/footnote.vue`
+binds `@menu-click="editor?.commands.addFootnote"`; the menu button passes its click event on, and
+`addFootnote(caption)` takes the event for the footnote's text. The new entry in the footnote list
+reads "[object PointerEvent]", the reference's hover text with it, and what the writer types lands
+inside it. Unchanged from upstream. Calling `addFootnote()` without the event fixes it (checked in a
+copy: 14/14). Fixed by capitalize-2's `01-footnote-starts-empty`, uncommitted; no other menu button
+passes its click event to a command (checked at HEAD: the three bare handlers that take a parameter are
+selects, which pass the value chosen).
+
+**2f.2 On the dev server the site's own copy is not where the editor asks for it.** `cdnUrl` is
+`./editor-external`, which a page at `/practicaldocs/` resolves to `/practicaldocs/editor-external/`;
+the dev middleware (`vite.config.js`) is mounted at `/editor-external` only. Every such request is
+answered with Vite's 465-byte HTML page, 200 for a stylesheet or an icon, a failed load for a script
+(checked with curl on a private stack). So on the dev server no audio or video gets its player
+("Plyr is not defined"; the recording itself still loads), file icons are not drawn and Mermaid does
+not load. The error the editor raises is in Chinese (`load-resource.js`). The built
+site puts `editor-external/` beside `index.html` and should not be affected; not checked here. Fixed by
+capitalize-2's `02-site-served-media`, uncommitted: the middleware mounted under the base, the About
+dialog's licence link likewise (curl: `text/plain` instead of the licence wrapped as a module), and
+`blankVideo: ''`, so taking a player down no longer fetches from cdn.plyr.io.
+
+**2f.3 A flowchart picture is never drawn.** `renderFlowchartToImageSrc` in
+`src/extensions/image/node-view.vue` calls `normalizeFlowchartContent` and `initFlowchartBaseConfig`,
+which are defined nowhere: not in `src`, not in the auto-imports, not in upstream's own build. The
+ReferenceError is swallowed by the `try {} catch {}` around it. No control makes a flowchart; one can
+only arrive in an opened file. Found by reading, not run.
+
+**2f.4 PlantUML cannot be drawn either**: the app configures no `plantUml.serverURL`, and the renderer
+returns before anything when there is none. No control makes one. The image bubble's edit button names
+`menus-toolbar-tools-plantuml` and `menus-toolbar-tools-flowchart`, components that do not exist.
+
 ## 3. What each test guards
 
 `Pin` is what the test does with the two Server API URLs (`practicaldocs:server-url`,
@@ -566,7 +618,8 @@ that leaves the second URL alone also saves to the writer's second server, if th
 |---|---|---|---|
 | Cell Borders: none, top and bottom, all | - | cell-borders | mixed |
 | Column divider sits at the edge and drags | - | column-divider | mixed |
-| Insert, merge, split, header rows through the Table tab | - | **none** | - |
+| Insert Table grid, Insert Row Below, Insert Column After, Delete Row and Column with their confirmation, Merge Cells by dragging, Split Cell; a merged cell after a save and an open | - | table-operations | UI |
+| Header rows and columns, Fix Table, cell alignment and background through the Table tab | - | **none** | - |
 
 ### Saving, opening and the storage server
 
@@ -592,7 +645,11 @@ that leaves the second URL alone also saves to the writer's second server, if th
 |---|---|---|---|
 | UPPERCASE, lowercase, Capitalize in the bubble bar | text-case | text-case | magic |
 | Browser zoom estimate | browser-zoom | - | - |
-| Footnotes, captions dialog, images by the Insert tab, search and replace, undo/redo buttons, header/footer, watermark, export to HTML/image/text, audio/video, diagrams (STATE item 3) | - | **none** | - |
+| A picture through Insert > Image and the file chooser, the Caption dialog (refused off a picture), a Figure-profile caption; bytes, caption and number after a save and an open | - | figure-picture-caption | UI |
+| Footnotes from Insert > Footnote: reading order, renumbering, hover text, removal, a save and an open | - | footnotes (**red**: finding 2f.1) | UI |
+| Audio and video players, file icons and Mermaid from the site's own copy; no request leaves the site | - | site-served-media (**red** on the dev server: finding 2f.2) | UI |
+| Flowchart and PlantUML pictures | - | **none**: no control makes one, and neither can be drawn (2f.3, 2f.4) | - |
+| Search and replace, undo/redo buttons, header/footer, watermark, export to HTML/image/text | - | **none** | - |
 
 ### Files in `tests/e2e/` that are not e2e tests
 
@@ -962,7 +1019,10 @@ still touch the writer's work.
     the Open dialog), markdown-styles-persist (the real Save), table-caption-removal and cell-borders (a
     real save and open), profile-save (the Profiles dialog), profiles-dialog (mouse clicks).
 14. *Smoke tests for what moved off the CDN* (STATE.md item 3): audio and video, flowchart, PlantUML,
-    mermaid and the file icons are served but were never run.
+    mermaid and the file icons are served but were never run. **Written** for audio, video, file icons
+    and Mermaid (`site-served-media`, 2f), and red on the dev server for an app reason (2f.2);
+    flowchart and PlantUML cannot be reached or drawn (2f.3, 2f.4).
 15. *Tests for features a thesis uses that nothing covers*: footnotes, the caption dialog, images through
     the Insert tab, table insert/merge/split, the Margins and Size dialogs on a one-section document,
-    search and replace, undo and redo by their buttons.
+    search and replace, undo and redo by their buttons. **Written** for footnotes, the caption dialog,
+    pictures through the Insert tab and the table operations (2f); the rest waits.
