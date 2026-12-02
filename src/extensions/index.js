@@ -25,8 +25,8 @@ import {
 import StarterKit from '@tiptap/starter-kit'
 
 import { l } from '@/composables/i18n'
-import { useState } from '@/composables/state'
 import { getImageDimensions } from '@/utils/file'
+import { storedMarkdownMode } from '@/utils/markdown-mode'
 import { shortId } from '@/utils/short-id'
 
 import Audio from './audio'
@@ -361,10 +361,10 @@ export const getDefaultExtensions = ({ container, options, uploadFileMap }) => {
 
 export const inputAndPasteRules = (options) => {
   let enableRules = true
-  const $document = useState('document', options)
+  // The switch in the Home tab, kept in this browser (`src/utils/markdown-mode.js`).
   if (
     !options.value.document?.enableMarkdown ||
-    !$document.value?.enableMarkdown
+    !storedMarkdownMode(options.value)
   ) {
     enableRules = [Mathematics, Typography, BlockImage]
   }

@@ -32,10 +32,10 @@
 </template>
 
 <script setup>
+import { storedMarkdownMode } from '@/utils/markdown-mode'
 import { getShortcut } from '@/utils/shortcut'
 
 const options = inject('options')
-const $document = useState('document', options)
 
 const shortcuts = $ref([
   {
@@ -93,7 +93,10 @@ const shortcuts = $ref([
   },
 ])
 
-if ($document.value.enableMarkdown) {
+if (
+  options.value.document?.enableMarkdown &&
+  storedMarkdownMode(options.value)
+) {
   shortcuts.push({
     title: t('shortcut.markdown'),
     items: [

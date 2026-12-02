@@ -1,3 +1,15 @@
+### The Markdown Switch Turns Markdown Mode Off, And Keeps It Off
+
+- `Found, Fixed When The Writer Asked`: the Markdown button in the Home tab asks to switch the mode and reloads the page, because the editor reads the mode when it is made. It wrote the choice into its own copy of the document state, which nothing keeps since that state stopped persisting (`996ace0`), so the editor came back in Markdown mode every time: typed shorthand - "- " for a list, "# " for a heading, "**" for bold - stayed on whatever the writer chose, and the button showed it on.
+- `Changed`: the choice is kept in this browser's localStorage, per editor (`practicaldocs:<editorKey>:markdown`), the way the toolbar mode is kept. The editor reads it when it is made, to choose the typed shorthand it understands; the button shows it and switches it; the shortcuts list shows the Markdown shortcuts only while the mode is on. `src/utils/markdown-mode.js`, `src/extensions/index.js`, `src/components/menus/toolbar/base/markdown.vue`, `src/components/statusbar/shortcuts.vue`.
+- `Not Changed`: the default. Markdown mode is on until the writer turns it off in this browser.
+- `For A Host`: `options.document.enableMarkdown` keeps its two meanings - whether the switch is offered, and that the mode starts on - but `true` no longer guarantees the mode is on: once the writer has turned it off in a browser, it stays off there, as the toolbar mode chosen by the writer outlasts `options.toolbar.defaultMode`. `false` still hides the switch and turns the shorthand off, whatever a browser holds.
+- `Test script`: `tests/e2e/markdown-mode-switch.cdp.mjs` types "- item" at the start of an empty line, presses the Markdown button and Switch Now, lets the page reload, and types it again; then once more. It checks the button and the mode itself: a list item in Markdown mode, the characters as typed without it. Before the fix 7 of 9 checks pass - after switching off and reloading, the button still shows on and "- item" still makes a list. After, 9 of 9, three runs of three.
+
+  ```bash
+  npm run test:e2e:markdown-mode-switch
+  ```
+
 ### Bold Lights Up As Soon As The Caret Is In Bold Text
 
 - `Found By The Test Track`: Bold lit up about half a second after a click into bold text, on the old code and after the toolbar fix alike. Measured on a copy of the writer's thesis with the CPU slowed four times: 300 to 380 ms. Three things were in the way.

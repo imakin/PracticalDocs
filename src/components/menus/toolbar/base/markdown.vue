@@ -4,27 +4,28 @@
     :text="t('base.markdown.text')"
     ico="markdown"
     :tooltip="
-      $document.enableMarkdown
-        ? t('base.markdown.disable')
-        : t('base.markdown.enable')
+      markdownMode ? t('base.markdown.disable') : t('base.markdown.enable')
     "
-    :menu-active="$document.enableMarkdown"
+    :menu-active="markdownMode"
     huge
     @menu-click="toggleMarkdownMode"
   />
 </template>
 
 <script setup>
+import { markdownModeKey } from '@/utils/markdown-mode'
+
 const container = inject('container')
 const destroyed = inject('destroyed')
 const options = inject('options')
-const $document = useState('document', options)
+// Kept in this browser, so that it outlives the reload switching asks for (`src/utils/markdown-mode.js`).
+const markdownMode = useStorage(markdownModeKey(options.value), true)
 
 const toggleMarkdownMode = () => {
   const dialog = useConfirm({
     attach: container,
     theme: 'warning',
-    header: $document.value.enableMarkdown
+    header: markdownMode.value
       ? t('base.markdown.disable')
       : t('base.markdown.enable'),
     body: t('base.markdown.message'),
@@ -33,7 +34,7 @@ const toggleMarkdownMode = () => {
       content: t('base.markdown.toggle'),
     },
     async onConfirm() {
-      $document.value.enableMarkdown = !$document.value.enableMarkdown
+      markdownMode.value = !markdownMode.value
       dialog.destroy()
       await nextTick()
       window.location.reload()
