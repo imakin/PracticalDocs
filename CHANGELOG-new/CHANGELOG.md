@@ -1,3 +1,9 @@
+### Tests That Type Markdown Shorthand Pin Markdown Mode On
+
+- `Found By The Test Track`, checking perf-layout 09: the Markdown switch is now kept in the browser, so in a browser where the writer has turned Markdown off, two tests that type shorthand went red although nothing was wrong - markdown-shortcut-enter 7 of 17 and empty-heading-typing 5 of 9, every failure a shorthand typed and left as typed.
+- `Changed`: the harness pins Markdown mode for the run, before the editor loads, the way it pins the Server API URLs, the toolbar mode, the locale and the layout, and puts it back with the rest of localStorage at the end. It is on unless a test asks otherwise with the new `markdownMode` option (`false` runs the test with the mode off). The two tests, which carry their own browser code rather than the harness, pin the same key on beside their Server API URLs and put it back with them. `tests/e2e/lib/harness.mjs`, `tests/e2e/markdown-shortcut-enter.cdp.mjs`, `tests/e2e/empty-heading-typing.cdp.mjs`.
+- `Checked`, on HEAD with perf-layout 05-09, each test run in one private browser after a step that stores Markdown off as a writer would: before, markdown-shortcut-enter 7 of 17 and empty-heading-typing 5 of 9; after, 17 of 17 and 9 of 9, and the stored "off" is there again after each (the stack compares the whole of localStorage before and after every test, and found no change). Two throwaway harness tests in the same browser: by default the Markdown button shows on and "- " makes a list; with `markdownMode: false` the button shows off and "- " stays as typed. markdown-mode-switch 9 of 9 there too.
+
 ### pagination-pdf-parity Reads A Real Thesis Right
 
 - `Found By The Perf Session`: on a copy of the writer's thesis the test was red before and after every perf change alike, 10 of 97, and its fixed 7 s wait read a large document at whatever stage of opening it had reached.

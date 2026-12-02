@@ -21,8 +21,10 @@
  * stored document. Nothing is saved anywhere: autosave fires five minutes after a change, far longer
  * than this test runs, and in case it does, the first Server API URL is pointed at an address under
  * `.invalid`, which never resolves, and the second one is taken away while it runs. The
- * localStorage keys the test touches are frozen and put back at the end, both URLs included. The
- * tab is opened in front: a tab in the background draws no frames in a headless browser.
+ * localStorage keys the test touches are frozen and put back at the end, both URLs included. Markdown
+ * mode is pinned on for the run and put back with them: the writer's choice is kept in the browser,
+ * and these cases type shorthand, which is Markdown mode. The tab is opened in front: a tab in the
+ * background draws no frames in a headless browser.
  *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
@@ -148,6 +150,8 @@ const PERSISTED_KEYS = [
   'practicaldocs:server-url',
   // A save goes to the second Server API URL as well as the first, so it is taken away for the run.
   'practicaldocs:server-url-2',
+  // Markdown mode, on for the run whatever this browser holds (src/utils/markdown-mode.js).
+  'practicaldocs:default:markdown',
 ]
 let persistedBefore = null
 // Every key, to warn about one this test changed without putting it back.
@@ -239,6 +243,8 @@ await evaluate(`(() => {
   localStorage.removeItem('practicaldocs:default:document')
   localStorage.removeItem('practicaldocs:server-url-2')
   localStorage.setItem('practicaldocs:server-url', ${JSON.stringify(NOWHERE)})
+  // Read when the editor is made, so it holds from the first case on: each starts on a reloaded page.
+  localStorage.setItem('practicaldocs:default:markdown', 'true')
   return true
 })()`)
 

@@ -17,8 +17,8 @@
  * - While the test runs, the first Server API URL points at `<name>.invalid`, which never resolves
  *   (RFC 2606), or at the test's own throwaway server when it names one, and the second is removed:
  *   an autosave or a save cannot reach any server the writer uses. The
- *   toolbar mode, the locale and the layout are pinned to the editor's own defaults, so a test's
- *   expectations do not depend on what the browser happened to hold. With `defaultProfiles` the
+ *   toolbar mode, the locale, the layout and Markdown mode are pinned to the editor's own defaults,
+ *   so a test's expectations do not depend on what the browser happened to hold. With `defaultProfiles` the
  *   stored profiles are removed for the run, so the editor starts from its built-in ones.
  * - Every tab the test opens is closed on every way out: the end, a failed check, a throw, an
  *   unhandled rejection, Ctrl+C, a kill from `timeout`, and a connection that drops. Every call to the
@@ -76,6 +76,8 @@ const PAGE_KEYS = {
   toolbar: 'practicaldocs:default:toolbar',
   locale: 'practicaldocs:locale',
   layout: 'practicaldocs:default:layout',
+  // The Markdown switch, kept per browser (src/utils/markdown-mode.js).
+  markdown: 'practicaldocs:default:markdown',
 }
 // The editor's own defaults (`src/options/config/index.js`, `src/composables/state.js`).
 const DEFAULT_UI = {
@@ -100,6 +102,10 @@ const same = (a, b) => {
  * - `serverUrl`: the first Server API URL for the run, for a test that saves and opens for real. It
  *   must be the test's own throwaway server (the private stack's `STORAGE_URL`), never one the writer
  *   uses. Without it the address is under `.invalid`, and nothing a test does can reach a server.
+ * - `markdownMode`: Markdown mode for the run, pinned before the editor loads like the Server API URLs
+ *   and put back with the rest of localStorage. On unless said otherwise, the editor's own default, so
+ *   a test that types shorthand does not depend on the writer having left it on in this browser;
+ *   `false` runs the test with the mode off.
  */
 export async function openEditor({
   name,
@@ -108,6 +114,7 @@ export async function openEditor({
   defaultProfiles = false,
   ignoreErrors = ['Failed to list server documents'],
   serverUrl = null,
+  markdownMode = true,
 } = {}) {
   if (!name) throw new Error('openEditor needs the test name')
   const CDP = required('CDP_URL').replace(/\/$/, '')
@@ -321,6 +328,7 @@ export async function openEditor({
     localStorage.removeItem('practicaldocs:server-url-2')
     localStorage.setItem('practicaldocs:save-target', 'practicaldocs-server')
     for (const [k, v] of Object.entries(${JSON.stringify(DEFAULT_UI)})) localStorage.setItem(k, v)
+    localStorage.setItem(${JSON.stringify(PAGE_KEYS.markdown)}, ${JSON.stringify(String(markdownMode !== false))})
     ${defaultProfiles ? "localStorage.removeItem('practicaldocs:profiles')" : ''}
     return true
   })()`)
