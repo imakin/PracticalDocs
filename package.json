@@ -141,7 +141,8 @@
     "test:unit:save-to-server": "node --test tests/unit/save-to-server.test.mjs",
     "test:unit:storage-documents": "node --test tests/unit/storage-documents.test.mjs",
     "test:e2e:cross-reference-round-trip": "node tests/e2e/cross-reference-round-trip.cdp.mjs",
-    "test:e2e:layout-delay": "node tests/e2e/layout-delay.cdp.mjs"
+    "test:e2e:layout-delay": "node tests/e2e/layout-delay.cdp.mjs",
+    "test:e2e:footnotes": "node tests/e2e/footnotes.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

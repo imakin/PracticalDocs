@@ -1,3 +1,14 @@
+### A New Footnote Starts Empty
+
+- `Found By The Test Track`: every footnote inserted with Insert > Footnote began with the text "[object PointerEvent]", in the footnote list and in its reference's hover text. The button handed its click event to the footnote command, which takes its first argument as the footnote's text. The command is now called with nothing. `src/components/menus/toolbar/insert/footnote.vue`.
+- `Checked Next To It`: no other menu button hands its click event to a command. Font family, font size and heading hand on the value their list gives, which is what their commands take. A footnote made from a citation is given its source as its text, as before.
+- `What The Writer Sees`: a new footnote's entry is empty, ready for its text.
+- `Test script`: `tests/e2e/footnotes.cdp.mjs`, test-track's, committed with this fix. Before the fix 6 of its 14 checks fail, all on that text; after, all 14 pass. Run with it, still green: `profile-switch`, `cross-reference-targets`, `toc-boundaries`, `harness-self-check`, and `document-references`, whose citation footnotes carry their sources.
+
+  ```bash
+  npm run test:stack -- run footnotes
+  ```
+
 ### The Toolbar Is Redrawn Only When What It Shows Changes
 
 - `Measured For The Writer`: `@tiptap/vue-3` makes the editor state reactive, two frames after every transaction, and every toolbar button reads it through `editor.isActive(...)`, `editor.getAttributes(...)` and `editor.can()...`. So every character typed redrew the whole toolbar, about 125 components per transaction, each translating its labels again. On a copy of the writer's thesis, with the CPU slowed four times: 870 ms after one character, 3.9 s at once after ten typed quickly.
