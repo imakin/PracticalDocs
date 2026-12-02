@@ -1,3 +1,13 @@
+### A Picture From The Insert Tab, Captioned, Numbered, Saved And Opened
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test inserted a picture through the Insert tab or opened the Caption dialog; the tests that hold pictures built them with `setImage` and a hand-made upload.
+- `Test script`: `tests/e2e/figure-picture-caption.cdp.mjs`, by mouse and keyboard only, on the shared harness: a chapter heading and a sentence typed; Insert > Image > Image and a picture chosen in the browser's own file chooser (answered through the DevTools protocol's chooser interception, as a headless browser has no window to show it in); the Caption button refused while the caret is in a sentence and offered once the picture is clicked, and the caption typed into its dialog; a caption sentence typed under the picture and given the Figure profile, which numbers it "Figure 1.1" (adr/0017); the document saved to the test's own storage server, New Document, opened again through the Open dialog. The picture is a PNG the test makes itself; the server must hold it byte for byte, the stored document must point at it by a relative path, and after opening it must be drawn from the server at its own size with its caption and its number.
+- `Checked`: 20 of 20 on the working tree. Three breaks made on purpose in a copy of the editor were each caught: the Caption dialog dropping what was typed (4 fail), a clicked picture not taken for a figure (2 fail), an opened document's pictures not pointed back at their server (1 fail). One break tried first broke nothing, rightly: an upload that keeps only a tab-local address still saves the bytes, because the save rescues them from the tab before it writes.
+
+  ```bash
+  npm run test:stack -- run figure-picture-caption
+  ```
+
 ### The Player, The File Icons And Mermaid Load From The Site's Own Copy
 
 - `Found By The Test Track`: on the dev server the audio and video player, the file icons and Mermaid never loaded. `cdnUrl` is `./editor-external`, which from the editor at `/practicaldocs/` asks for `/practicaldocs/editor-external/...`, but the dev server answered those files only at `/editor-external/...`: a plugin's middleware sees each path before Vite takes the base off, so the one mounted at `/editor-external` was never reached, and every request got the editor's own HTML page. The middleware is now mounted under the base, where the editor asks. `vite.config.js`.
