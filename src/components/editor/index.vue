@@ -12,9 +12,7 @@
     :style="{
       lineHeight: defaultLineHeight,
     }"
-    :spellcheck="
-      options.document?.enableSpellcheck && $document.enableSpellcheck
-    "
+    :spellcheck="options.document?.enableSpellcheck && spellcheck"
   />
   <template v-if="editor && !destroyed">
     <menus-block
@@ -49,7 +47,8 @@ const options = inject('options')
 const uploadFileMap = inject('uploadFileMap')
 const historyRecords = inject('historyRecords')
 
-const $document = useState('document', options)
+// Switched by the status bar button (`src/components/index.vue`).
+const spellcheck = inject('spellcheck')
 
 const defaultLineHeight = $computed(
   () => options.value.dicts?.lineHeights?.find((item) => item.default)?.value,

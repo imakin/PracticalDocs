@@ -154,6 +154,17 @@ const uploadFileMap = ref(new Map())
 // const bookmark = ref(false)
 const destroyed = ref(false)
 const typeWriterIsRunning = ref(false)
+/**
+ * Whether the page is spell checked: one value for the whole editor, which the page reads and the
+ * status bar button switches. It starts as the options say; `options.document.enableSpellcheck` also
+ * decides whether the button is there at all, so it is never written.
+ *
+ * Both used to read `enableSpellcheck` of the document state, but `useState('document')` returns a
+ * ref of its own to every caller since it stopped persisting (`996ace0`). The button switched the
+ * status bar's copy - and redrew itself as off - while the page went on reading the editor
+ * component's, and stayed spell checked.
+ */
+const spellcheck = ref(options.value.document?.enableSpellcheck !== false)
 
 const $toolbar = useState('toolbar', options)
 const $document = useState('document', options)
@@ -176,6 +187,7 @@ provide('uploadFileMap', uploadFileMap)
 provide('destroyed', destroyed)
 provide('historyRecords', historyRecords)
 provide('typeWriterIsRunning', typeWriterIsRunning)
+provide('spellcheck', spellcheck)
 
 watch(
   () => options.value.page,

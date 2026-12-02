@@ -14,15 +14,11 @@
       </tooltip>
       <tooltip
         v-if="options.document?.enableSpellcheck"
-        :content="
-          $document?.enableSpellcheck
-            ? t('spellcheck.disable')
-            : t('spellcheck.enable')
-        "
+        :content="spellcheck ? t('spellcheck.disable') : t('spellcheck.enable')"
       >
         <t-button
           class="pdoc-status-bar-button"
-          :class="{ active: $document.enableSpellcheck }"
+          :class="{ active: spellcheck }"
           variant="text"
           size="small"
           @click="toggleSpellcheck"
@@ -406,7 +402,8 @@ const container = inject('container')
 const editor = inject('editor')
 const page = inject('page')
 const options = inject('options')
-const $document = useState('document', options)
+// Whether the page is spell checked, shared with the page (`src/components/index.vue`).
+const spellcheck = inject('spellcheck')
 
 // How long laying the page out took, as the engine reports it.
 let layoutWorking = $ref(false)
@@ -688,9 +685,7 @@ const changeLang = (dropdownItem) => {
 }
 
 const toggleSpellcheck = () => {
-  if ($document.value) {
-    $document.value.enableSpellcheck = !$document.value.enableSpellcheck
-  }
+  spellcheck.value = !spellcheck.value
 }
 
 // 快捷键

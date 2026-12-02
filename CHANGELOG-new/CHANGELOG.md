@@ -1,3 +1,14 @@
+### The Spell Check Button Switches Spell Check In The Page
+
+- `Found While Measuring, Fixed When Asked`: the status bar's spell check button looked as if it worked - it turned itself off and on, its tooltip followed - but the page stayed spell checked. The button and the page both read `enableSpellcheck` of the document state, and `useState('document')` returns a ref of its own to every caller since it stopped persisting (`996ace0`): the button switched the status bar's copy, the page read the editor component's.
+- `Changed`: one value for the whole editor, `spellcheck`, made where the editor's other shared state is made and provided to both: the page's `spellcheck` attribute follows it and the button switches it. It starts as `options.document.enableSpellcheck` says; that option still decides whether the button is there at all and is never written. `src/components/index.vue`, `src/components/editor/index.vue`, `src/components/statusbar/index.vue`.
+- `Not Changed`: whether spell check is kept across a reload - it is not, as before - and the document state itself. Read in the code, not checked in the app: the same split leaves the Markdown mode switch writing a copy that the reload it asks for throws away; what should persist is the writer's question, not changed here.
+- `Test script`: `tests/e2e/spellcheck-toggle.cdp.mjs` clicks the button twice and reads, each time, the button's state and whether the page is spell checked, as the browser answers it for the text. Before the fix 6 of 7 checks pass: the button turns off and the page stays spell checked. After, 7 of 7, three runs of three.
+
+  ```bash
+  npm run test:e2e:spellcheck-toggle
+  ```
+
 ### The Document Is No Longer Turned Into HTML After Every Pause
 
 - `Measured For The Writer`: 800 ms after every change, and again on blur, on hiding the tab and on leaving the page, the editor component turned the whole document into HTML and kept it in `$document.content`. On a copy of the writer's thesis, with the CPU slowed four times, that cost 0.6 to 0.8 s after every pause in the typing, built a detached copy of the document, 5000 to 6000 DOM nodes, each time, and held up the layout waiting behind it.
