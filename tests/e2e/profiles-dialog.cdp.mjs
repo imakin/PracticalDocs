@@ -7,164 +7,56 @@
  * switch is in the edit dialog now, where every other decision about the profile is made, and the
  * list states the numbering state as text instead.
  *
- * Driven through real clicks, so the selectors the dialog depends on are covered.
+ * Driven by the mouse and the keyboard, as a writer would: a chapter and a section typed and made
+ * headings with the Home tab's heading cards; the Profiles dialog opened from the cards' arrow; the
+ * Title 2 profile opened with its edit button, its numbering switched off and saved; the list read
+ * again, the edit dialog opened again, and the page looked at. The profiles are the editor's built-in
+ * ones (`defaultProfiles`), so the browser's own cannot change the outcome. localStorage is put back by
+ * the harness.
  *
  * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
  */
-import WebSocket from 'ws'
+import { openEditor, sleep } from './lib/harness.mjs'
 
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
+const t = await openEditor({ name: 'profiles-dialog', defaultProfiles: true })
+const { evaluate, click, type, key, check } = t
+
+const CARD = (name) =>
+  `[...document.querySelectorAll('.pdoc-toolbar-headding .pdoc-heading-container .card')]` +
+  `.find((c) => c.offsetParent && c.querySelector('.title')?.textContent.trim() === ${JSON.stringify(name)})`
+const MANAGER = `document.querySelector('.pdoc-profiles-manager')`
+const ROW = (name) =>
+  `[...document.querySelectorAll('.pdoc-profiles-manager .profile-card')]` +
+  `.find((r) => r.querySelector('.profile-name')?.textContent.trim() === ${JSON.stringify(name)})`
+// The edit button is the icon one, last in the row.
+const EDIT = (name) => `[...(${ROW(name)})?.querySelectorAll('.profile-actions button') || []].pop()`
+// A dialog on screen, found by its header, as the whole box that holds its buttons.
+const DIALOG = (header, button) => `(() => {
+  const head = [...document.querySelectorAll('[class*="dialog__header"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(header)}))
+  const has = (el) => [...el.querySelectorAll('button')].some((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(button)})
+  let box = head
+  while (box && !has(box)) box = box.parentElement
+  return box
+})()`
+const EDITOR = DIALOG('Edit Profile', 'Save Profile')
+const IN_EDITOR = (text) => `[...(${EDITOR})?.querySelectorAll('button') || []].find((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(text)})`
+const SWITCH = `(${EDITOR})?.querySelector('.t-switch, .pdoc-switch')`
+const until = async (expression, tries = 20) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(200)
   }
-  return value
+  return false
 }
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version?.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
-  process.exit(1)
-}
-const { webSocketDebuggerUrl } = await version.json()
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 })
-const pending = new Map()
-await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej) })
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
-  }
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
-  })
-
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-await call('Runtime.enable', {}, sessionId)
-
-// The dialog edits profiles, so restoring them is not optional.
-const PERSISTED_KEYS = [
-  'practicaldocs:default:document',
-  'practicaldocs:profiles',
-  'practicaldocs:server-url',
-  'practicaldocs:server-url-2',
-]
-let persistedBefore = null
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
-  }
-  return r.result.value
-}
-const finish = async (code) => {
-  if (persistedBefore) {
-    await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) ri(k); else si(k, v) }
-      return true
-    })()`).catch(() => {})
-  }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
-}
-let bailing = false
-const bail = async (e) => {
-  if (bailing) return
-  bailing = true
-  console.error('\nRESULT: FAILED -- unexpected error')
-  console.error(e?.stack || String(e))
-  await finish(1)
-}
-process.on('uncaughtException', bail)
-process.on('unhandledRejection', bail)
-// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
-process.on('SIGINT', () => finish(130))
-process.on('SIGTERM', () => finish(143))
-
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
-}
-await sleep(2000)
-const wired = await evaluate(`(() => {
-  let el = document.querySelector('.ProseMirror')
-  while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
-  while (inst) {
-    const p = inst.provides || {}
-    if (p.editor?.value?.state) { window.__ed = p.editor.value; break }
-    inst = inst.parent
-  }
-  return window.__ed ? 'OK' : 'NO_EDITOR'
+// The number drawn before the first heading of a level, or null when there is none.
+const numberOf = (tag) => evaluate(`(() => {
+  const h = document.querySelector('.ProseMirror ${tag}')
+  if (!h) return 'no heading'
+  return h.querySelector('.pdoc-heading-number')?.textContent.replace(/\\s+/g, ' ').trim() || null
 })()`)
-if (wired !== 'OK') {
-  console.error(`FAIL: could not reach the editor internals: ${wired}`)
-  await finish(1)
-}
-persistedBefore = await evaluate(`(() => {
-  const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
-})()`)
-// No real server can be reached while this runs: the first Server API URL points at a name under
-// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
-await evaluate(`(() => {
-  localStorage.setItem('practicaldocs:server-url', 'http://profiles-dialog.invalid/api/documents/save')
-  localStorage.removeItem('practicaldocs:server-url-2')
-  return true
-})()`)
-
-const failures = []
-const check = (label, ok, detail) => {
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!ok) failures.push(label)
-}
-
-// One heading, so there is a block for the dialog to talk about. The profiles come from the editor's
-// own defaults; the fixture is the state the dialog is opened in.
-await evaluate(`(async () => {
-  window.__ed.commands.setContent('<h1>Chapter</h1><p>a paragraph</p>')
-  await new Promise((r) => setTimeout(r, 1200))
-  return true
-})()`)
-
-// Turn numbering off on one profile, so the list has a state to state. Set through the command, not
-// through the interface, because the interface for it is exactly what is under test.
-await evaluate(`(async () => {
-  window.__ed.commands.updateNumberingProfile('profile-h2', { enabled: false })
-  await new Promise((r) => setTimeout(r, 1000))
-  return true
-})()`)
-
-const openDialog = `(async () => {
-  const arrow = document.querySelector('.pdoc-toolbar-headding .arrow')
-  if (!arrow) return 'NO_GALLERY_ARROW'
-  arrow.click()
-  await new Promise((r) => setTimeout(r, 800))
-  const bar = document.querySelector('.profile-action-bar')
-  if (!bar) return 'NO_MANAGE_BUTTON'
-  bar.click()
-  await new Promise((r) => setTimeout(r, 1200))
-  const manager = document.querySelector('.pdoc-profiles-manager')
-  if (!manager) return 'DIALOG_DID_NOT_OPEN'
+const list = () => evaluate(`(() => {
+  const manager = ${MANAGER}
+  if (!manager || !manager.offsetParent) return null
   const rows = [...manager.querySelectorAll('.profile-card')]
   return {
     rows: rows.length,
@@ -173,64 +65,79 @@ const openDialog = `(async () => {
     details: rows.map((r) => (r.querySelector('.profile-details')?.textContent || '').replace(/\\s+/g, ' ').trim()),
     editButtons: rows.filter((r) => r.querySelector('.profile-actions button')).length,
   }
-})()`
+})()`)
+const detailsOf = (l, name) => l.details[l.names.indexOf(name)] ?? null
+const switchOn = () => evaluate(`(() => { const s = ${SWITCH}; return s ? /is-checked/.test(s.className) : null })()`)
+const openManager = async () => {
+  await click('the heading cards\' arrow', `document.querySelector('.pdoc-toolbar-headding .arrow')`)
+  await until(`document.querySelector('.profile-action-bar')?.offsetParent`)
+  await click('Profiles', `document.querySelector('.profile-action-bar')`)
+  return until(`${MANAGER}?.offsetParent`)
+}
+const openEditFor = async (name) => {
+  await click(`the edit button of ${name}`, EDIT(name))
+  return until(`${SWITCH}`)
+}
+
+console.log('\nA chapter and a section, typed and made headings with the cards')
+await click('the page', `document.querySelector('.ProseMirror p')`)
+await type('Bab pertama')
+await click('the Title 1 card', CARD('Title 1 (H1)'))
+await sleep(400)
+await key('End')
+await key('Enter')
+await type('Bagian pertama')
+await click('the Title 2 card', CARD('Title 2 (H2)'))
+await sleep(400)
+await key('End')
+await key('Enter')
+await type('Sebuah paragraf.')
+await sleep(800)
+const h1Before = await numberOf('h1')
+const h2Before = await numberOf('h2')
+check('the chapter is numbered', !!h1Before && h1Before !== 'no heading', JSON.stringify(h1Before))
+check('the section is numbered', !!h2Before && h2Before !== 'no heading', JSON.stringify(h2Before))
 
 console.log('\nThe profile list offers no numbering switch')
-const list = await evaluate(openDialog)
-if (typeof list === 'string') {
-  check('the Profiles dialog opens', false, list)
-  console.log(`\nRESULT: FAILED -- ${list}`)
-  await finish(1)
-}
-console.log(`  ${list.rows} profiles listed`)
-check('the dialog lists the profiles', list.rows > 0, `${list.rows} rows`)
-check('no row carries a switch', list.switches === 0, `${list.switches} switch(es)`)
-check('every row still offers its actions', list.editButtons === list.rows,
-  `${list.editButtons} of ${list.rows}`)
-
-console.log('\nThe numbering state is still visible, as text')
-const h2Index = list.names.findIndex((name) => name === 'Title 2 (H2)')
-const h1Index = list.names.findIndex((name) => name === 'Title 1 (H1)')
-check('the profile with numbering off says so',
-  h2Index >= 0 && /numbering off/i.test(list.details[h2Index]),
-  `${JSON.stringify(list.details[h2Index] ?? null)}`)
-check('a profile with numbering on does not',
-  h1Index >= 0 && !/numbering off/i.test(list.details[h1Index]),
-  `${JSON.stringify(list.details[h1Index] ?? null)}`)
+check('the Profiles dialog opens from the cards', await openManager())
+const first = await list()
+if (!first) await t.done('unreachable')
+console.log(`  ${first.rows} profiles listed`)
+check('the dialog lists the profiles', first.rows > 0, `${first.rows} rows`)
+check('no row carries a switch', first.switches === 0, `${first.switches} switch(es)`)
+check('every row offers its actions', first.editButtons === first.rows, `${first.editButtons} of ${first.rows}`)
+check('Title 2 has numbering on, and the list does not say off', first.names.includes('Title 2 (H2)') && !/numbering off/i.test(detailsOf(first, 'Title 2 (H2)')), JSON.stringify(detailsOf(first, 'Title 2 (H2)')))
 
 console.log('\nThe switch is in the edit dialog, where the profile is')
-const edit = await evaluate(`(async () => {
-  const manager = document.querySelector('.pdoc-profiles-manager')
-  const rows = [...manager.querySelectorAll('.profile-card')]
-  const row = rows.find((r) => r.querySelector('.profile-name')?.textContent?.trim() === 'Title 2 (H2)')
-  if (!row) return 'NO_H2_ROW'
-  const buttons = [...row.querySelectorAll('.profile-actions button')]
-  // The edit button is the icon one, last in the row.
-  buttons[buttons.length - 1].click()
-  await new Promise((r) => setTimeout(r, 1200))
-  const dialogs = [...document.querySelectorAll('.t-dialog')].filter((d) => d.offsetParent !== null)
-  const form = dialogs.map((d) => d.querySelector('form, .t-form')).find(Boolean)
-  if (!form) return 'NO_EDIT_FORM'
-  const switches = [...form.querySelectorAll('.t-switch, .pdoc-switch')]
-  // Tied to the data rather than to a label string: the profile was set to numbering off before the
-  // dialog was opened, so the switch has to be showing off. A switch that reflects nothing would
-  // pass a label check and fail a reader.
-  const checked = switches.map((el) => el.className.includes('is-checked'))
-  return { switches: switches.length, checked }
-})()`)
-if (typeof edit === 'string') {
-  check('the edit dialog opens', false, edit)
-} else {
-  check('the edit dialog has exactly one switch', edit.switches === 1, `${edit.switches} switch(es)`)
-  check('and it shows the numbering state the profile actually has',
-    edit.checked.length === 1 && edit.checked[0] === false,
-    `checked: ${JSON.stringify(edit.checked)}, profile-h2 was set to numbering off`)
-}
+check('Title 2\'s edit button opens its edit dialog', await openEditFor('Title 2 (H2)'))
+const switches = await evaluate(`(${EDITOR})?.querySelectorAll('.t-switch, .pdoc-switch').length ?? 0`)
+check('the edit dialog has exactly one switch', switches === 1, `${switches} switch(es)`)
+check('and it shows numbering on, as the profile has it', (await switchOn()) === true)
+await click('the numbering switch', SWITCH)
+await sleep(300)
+check('a click turns it off', (await switchOn()) === false)
+await click('Save Profile', IN_EDITOR('Save Profile'))
+await sleep(800)
 
-if (failures.length) {
-  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
-  failures.forEach((f) => console.log(`  - ${f}`))
-  await finish(1)
-}
-console.log('\nRESULT: PASSED -- the profile list chooses, and the edit dialog sets.')
-await finish(0)
+console.log('\nThe list says what the profile now does, as text')
+const after = await list()
+check('the list is still a list, with no switch', !!after && after.switches === 0, JSON.stringify(after?.switches))
+check('Title 2 says numbering off', /numbering off/i.test(detailsOf(after, 'Title 2 (H2)') || ''), JSON.stringify(detailsOf(after, 'Title 2 (H2)')))
+check('Title 1 does not', !/numbering off/i.test(detailsOf(after, 'Title 1 (H1)') || ''), JSON.stringify(detailsOf(after, 'Title 1 (H1)')))
+
+console.log('\nOpened again, the edit dialog shows the state the profile has')
+check('Title 2\'s edit dialog opens again', await openEditFor('Title 2 (H2)'))
+check('its switch shows numbering off', (await switchOn()) === false)
+await click('Cancel', IN_EDITOR('Cancel'))
+await sleep(500)
+const close = `[...(${DIALOG('Profiles', 'Close')})?.querySelectorAll('button') || []].find((b) => b.offsetParent && b.textContent.trim() === 'Close')`
+await click('Close', close)
+await sleep(800)
+
+console.log('\nAnd the page follows the profile')
+const h1After = await numberOf('h1')
+const h2After = await numberOf('h2')
+check('the section has no number now', h2After === null, JSON.stringify(h2After))
+check('the chapter keeps its own', h1After === h1Before, `${JSON.stringify(h1Before)} -> ${JSON.stringify(h1After)}`)
+
+await t.done('the profile list chooses, and the edit dialog sets.')

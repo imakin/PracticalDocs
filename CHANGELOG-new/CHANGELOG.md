@@ -1,3 +1,9 @@
+### profiles-dialog Is Driven By Hand, And Follows The Switch To The Page
+
+- `Found By The Test Plan` (4.2): the test said it was driven through real clicks, but every click was `element.click()`, its document was put in with `setContent`, and the numbering it read was turned off with `updateNumberingProfile`, so the edit dialog's own Save never ran. With Save Profile changed to drop the numbering state, it stayed green, 7 of 7.
+- `Changed`: on the shared harness, with the editor's built-in profiles, by mouse and keyboard only. A chapter and a section are typed and made headings with the Home tab's heading cards; the Profiles dialog is opened from the cards' arrow; Title 2's edit button opens its dialog, whose one switch shows numbering on, is clicked off and saved with Save Profile. Then the list says "numbering off" for Title 2 and not for Title 1, the edit dialog opened again shows the switch off, and in the page the section has lost its number while the chapter keeps "BAB I". What it held before - no switch on any row of the list, every row with its actions, exactly one switch in the edit dialog, showing the state the profile has - it still holds.
+- `Checked`: 18 of 18 on HEAD, three runs. Red on copies broken on purpose: a switch put back on every row of the list (2 fail); the edit dialog's switch bound to nothing of the profile's (3 fail); Save Profile dropping the numbering state (3 fail, where the old test was green).
+
 ### Five Toolbar Popups Close On A Click In The Page
 
 - `Found By The Test Track`: Symbol, Chinese Date, Page Numbers, Watermark and Zoom were seen to stay open when the page was clicked, on the old code and the new alike, while the other 36 popups closed.
