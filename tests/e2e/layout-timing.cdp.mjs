@@ -174,19 +174,31 @@ for (const type of ['mousePressed', 'mouseReleased']) {
 }
 await sleep(300)
 
-let sawWorking = false
-let sawText = null
+let seen = { inPage: null, painted: null }
 // The bar is watched from inside the page, by every change made to it. Polling it from here every 50 ms
 // used to be enough only because every edit bought two solves with a full wait between them, so the
 // bar said it was working for over two seconds; one solve per edit on this short document is a few
 // tens of milliseconds, announced one painted frame before it starts, and a poll can fall either side.
+//
+// Being in the page is not enough: a bar set working at the top of a solve and back when it ends is in
+// the page for the whole solve and on the screen for none of it, which is the fault this test is for.
+// A frame callback runs just before its frame is painted, so a bar still working there is one the
+// writer sees.
 await evaluate(`(() => {
-  window.__layoutTimingWorking = null
-  const look = () => {
+  window.__layoutTimingSeen = { inPage: null, painted: null }
+  const working = () => {
     const el = document.querySelector('.pdoc-layout-timing')
-    if (el && el.classList.contains('working') && window.__layoutTimingWorking === null) {
-      window.__layoutTimingWorking = el.textContent.trim()
-    }
+    return el && el.classList.contains('working') ? el.textContent.trim() : null
+  }
+  const look = () => {
+    const text = working()
+    if (text === null) return
+    const seen = window.__layoutTimingSeen
+    if (seen.inPage === null) seen.inPage = text
+    requestAnimationFrame(() => {
+      const still = working()
+      if (still !== null && seen.painted === null) seen.painted = still
+    })
   }
   new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] })
   return true
@@ -198,21 +210,26 @@ const typing = (async () => {
     await sleep(120)
   }
 })()
-// Wait while the typing and the solve go on.
-for (let tick = 0; tick < 80; tick += 1) {
-  const seen = await evaluate('window.__layoutTimingWorking')
-  if (seen !== null) {
-    sawWorking = true
-    sawText = seen
-    break
-  }
+// Wait while the typing and the solve go on, and until the bar has settled again, so that a bar
+// working only between two frames has had its chance to be painted and has not been.
+for (let tick = 0; tick < 120; tick += 1) {
+  seen = JSON.parse(await evaluate('JSON.stringify(window.__layoutTimingSeen)'))
+  if (seen.painted !== null) break
+  const now = await readTiming()
+  if (seen.inPage !== null && now && !now.working) break
   await sleep(50)
 }
 await typing
+// Read once more: a frame may have been painted with it between the two reads above.
+seen = JSON.parse(await evaluate('JSON.stringify(window.__layoutTimingSeen)'))
 check(
-  'the bar says it is laying out while the writer waits',
-  sawWorking,
-  sawText ? JSON.stringify(sawText) : 'never seen working',
+  'the bar says it is laying out while the writer waits, in a painted frame',
+  seen.painted !== null,
+  seen.painted !== null
+    ? JSON.stringify(seen.painted)
+    : seen.inPage !== null
+      ? `${JSON.stringify(seen.inPage)} was in the page, but no frame was painted with it`
+      : 'never seen working',
 )
 
 console.log('\nCase C: and it settles back to a measurement')
