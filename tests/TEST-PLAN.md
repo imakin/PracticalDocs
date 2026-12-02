@@ -500,6 +500,38 @@ only arrive in an opened file. Found by reading, not run.
 returns before anything when there is none. No control makes one. The image bubble's edit button names
 `menus-toolbar-tools-plantuml` and `menus-toolbar-tools-flowchart`, components that do not exist.
 
+## 2g. The perf set checked, and what checking it found (2026-12-02, committed `1aed166`..`53b0397`)
+
+Each of perf-layout 01 to 16 was checked on clean copies of HEAD before it went in: its own test red
+without it and green with it, then shown able to fail by breaking what it guards; then a scratch probe,
+by mouse and keyboard on a copy of tesis-test-dokumen in a private stack, comparing everything the
+patch could change against the code before it - sheets, breaks, page numbers, heading labels, both
+contents lists, cross-references, every toolbar button's state at every caret position, list markers,
+every block's section and inset, code markup, and the saved `document.html` - and the tests near it.
+All sixteen were identical where they claimed to be and did what they claimed. The probes stay out of
+the suite; what they found does not.
+
+**Tests changed by it.** `pagination-pdf-parity` was red on the thesis, 10 of 97, for its own reasons: it
+took the folio for a page's first line, read the screen after a fixed 7 s, gave lines to sheets by equal
+steps (wrong after the first landscape section), read a formula's hidden MathML, and compared a caption
+above a table or a chart at a page's top as running text. Now 97 of 97 on the thesis and 11 of 11 on
+tesis4, red with the export's pagination step skipped. `layout-timing` asks for the working bar in a
+painted frame, not only in the page: perf 05 made a solve too short for a 50 ms poll, and an observer in
+the page passed a bar no frame ever showed. The harness pins Markdown mode and spell check on before the
+editor loads, like the Server API URLs (options `markdownMode` and `spellcheck`), since perf 09 and 16
+keep both per browser; `markdown-shortcut-enter` and `empty-heading-typing`, which carry their own
+browser code, pin Markdown beside their URLs. Without it, a browser where the writer had turned either
+off turned those tests red.
+
+**New tests that came with the set**: spellcheck-toggle, toolbar-follows-caret, markdown-mode-switch,
+contents-scroll, code-highlight-once, toolbar-popups-close, and the unit test heading-scope.
+
+**Learnt about probes, which the tests already follow**: a click aimed while the page is being laid out
+lands on another line, so a probe waits for the layout to stand before every click (two differences
+between perf 10 and 11 were this and nothing else); a key event's code must not be a character's own
+code (46 is Delete, 40 ArrowDown); and a click meant for "the page" must be checked to be the page - the
+test track's own report that five popups did not close (withdrawn, section 5) clicked inside them.
+
 ## 3. What each test guards
 
 `Pin` is what the test does with the two Server API URLs (`practicaldocs:server-url`,
@@ -519,7 +551,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | A display formula taller than a page does not stop pagination | - | math-block-pagination | UI |
 | A row of columns is never cut by a page (screen and PDF) | - | columns-never-split-export | UI |
 | A manual page break opens a sheet with one spacer and no blank sheet | - | page-break | magic |
-| The status bar reports the layout time and a pending state | - | layout-timing | mixed |
+| The status bar reports the layout time and a pending state, in a painted frame | - | layout-timing | mixed |
 | A contents longer than a page paginates, also at 50% zoom | - | toc-boundaries | magic |
 | The solver's own logic (deviation, first overflowing line, widows and orphans) | **none** | - | - |
 
@@ -540,8 +572,8 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
 | Counting, restarts, formats, positions, templates | page-numbering | - | - |
-| The Page Numbers panel shows section controls for a selected break and they move the folio | - | page-number-section | magic (controls bypassed) |
-| Page-number settings survive save and open | document-file | page-number-persistence | magic |
+| The Page Numbers panel shows section controls for a selected break and they move the folio | - | page-number-section | UI |
+| Page-number settings survive save and open | document-file | page-number-persistence | UI |
 | PDF folios match the screen (roman front matter, restart) | - | page-numbers-export | magic |
 | A contents running onto a second page keeps every folio right | - | toc-multipage-export | UI |
 | A restart on a break restarts the folio after it | - | page-break Case B/D | magic |
@@ -551,7 +583,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
-| Each sheet starts at the same line as its PDF page | - | pagination-pdf-parity | magic, writer's document |
+| Each sheet starts at the same line as its PDF page, on a real thesis (97 sheets) as on tesis4 | - | pagination-pdf-parity | magic, writer's document |
 | Formulas do not add a page to the export | - | math-export-parity | UI |
 | PDF Bookmarks writes `/Outlines` and `/PageLabels`, refuses a mismatched PDF | pdf-outline | pdf-bookmarks | magic |
 | The export goes through the product's own print path | - | **none**: every PDF test prints the print iframe's `srcdoc` itself with `Page.printToPDF` | - |
@@ -561,7 +593,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
 | Heading, figure and table numbering per profile, templates, `{h1}` scopes | document-references | document-references | magic |
-| The profile stylesheet and counters | profile-stylesheet | document-stylesheet | magic |
+| The profile stylesheet and counters | profile-stylesheet | document-stylesheet | UI |
 | Cross-reference text, renumbering, missing target | document-references | document-references, cross-reference-styling | magic |
 | A cross-reference read back from markup stays a cross-reference (Link mark vs `a[data-type]`, fix `e809002`) | - | cross-reference-round-trip | UI |
 | A cross-reference inside a markdown block | markdown | markdown-cross-reference | UI |
@@ -569,11 +601,12 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | A profile card moves a block between profiles, also a multi-block selection | active-profile | profile-switch | mixed |
 | A profile's top and bottom margin reach the block; the Margin panel shows them | - | profile-margins | magic |
 | A per-block override survives a sync | - | block-overrides | magic |
-| The Profiles list and the edit dialog's one switch | - | profiles-dialog | magic |
+| The Profiles list, the edit dialog's one switch, and the switch reaching the page | - | profiles-dialog | UI |
 | The profile strip scrolls inside its row, the popup lays cards 4 per row | - | profile-strip-layout | magic |
-| A save carries every profile | - | profile-save | magic |
-| A table carries no caption text | - | table-caption-removal | magic |
-| Profile editing through the Profiles dialog's fields (font, size, template) | - | **none** | - |
+| A save carries every profile | - | profile-save | UI |
+| A document opened in a browser holding other profiles is numbered with its own | - | profile-save | UI |
+| A table carries no caption text | - | table-caption-removal | UI |
+| Profile editing through the Profiles dialog's fields (font, size, template) | - | profile-save, for the Placement Template; font and size **none** | UI |
 
 ### Contents (table of contents)
 
@@ -583,12 +616,14 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Headings in tables stay out of the contents | - | toc-boundaries | magic |
 | A click on a row puts the caret in the heading at any zoom | - | toc-click | UI |
 | The floating contents beside the page | - | floating-contents | UI |
+| A scroll leaves the heading store, the contents and the floating contents as they were | - | contents-scroll | UI |
 
 ### Lists
 
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
 | Continue and Reset numbering, Tab nesting, marker template | - | list-numbering | mixed |
+| Whether a position is in a table, against the ancestor rule it replaced | heading-scope | - | - |
 | List text wraps only between words | - | list-word-break | magic |
 | The marker takes the item's font | - | list-marker-font | magic |
 | `list-item/utils.js` numbering (roman, latin, start) | **none** | - | - |
@@ -601,7 +636,8 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Its font survives source edits | - | markdown-block-styling | mixed |
 | Code inside it has no chrome of its own | - | markdown-code | UI |
 | Block Math alignment and margins | markdown-styles | markdown-math-align | UI |
-| Markdown Styles travel with the document | markdown-styles | markdown-styles-persist | mixed (the save is not the editor's) |
+| Markdown Styles travel with the document | markdown-styles | markdown-styles-persist | UI |
+| The Markdown switch is kept across the reload it asks for; off, shorthand stays as typed | - | markdown-mode-switch | UI |
 | Render Markdown and one undo | - | render-markdown | magic |
 | Raw HTML in the source is escaped (`html: false`) | **none** (checked by hand: it is escaped) | - | - |
 
@@ -610,13 +646,14 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
 | Bad LaTeX is drawn as KaTeX's error, good LaTeX as a formula | - | math-invalid-latex | UI |
-| A code block keeps its fence language, from markdown, paste and file | - | code-block-language (being written by fix-codeblock-language) | UI |
+| A code block keeps its fence language, from markdown, paste and file | - | code-block-language | UI |
+| Code is highlighted by one plugin | - | code-highlight-once | UI |
 
 ### Tables
 
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
-| Cell Borders: none, top and bottom, all | - | cell-borders | mixed |
+| Cell Borders: none, top and bottom, all | - | cell-borders | UI |
 | Column divider sits at the edge and drags | - | column-divider | mixed |
 | Insert Table grid, Insert Row Below, Insert Column After, Delete Row and Column with their confirmation, Merge Cells by dragging, Split Cell; a merged cell after a save and an open | - | table-operations | UI |
 | Header rows and columns, Fix Table, cell alignment and background through the Table tab | - | **none** | - |
@@ -625,14 +662,14 @@ that leaves the second URL alone also saves to the writer's second server, if th
 
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
-| Autosave never posts a blank document | - | autosave-blank-guard | magic |
+| Autosave never posts a blank document | - | autosave-blank-guard | UI (the autosave interval is set in code: no control sets it) |
 | Ctrl+S with no host handler; a failed save names the address | - | save-without-host-handler | UI |
 | Two servers: both written, the second's failure reported | server-names | second-server-save | UI |
 | Open from A, save to B carries the images | document-assets | save-to-another-server | UI |
 | Server URL history | server-url-history | server-url-history | UI |
 | The save status shows the sha256 of `document.html` | - | document-checksum | UI |
 | Images are stored as bytes and come back | document-assets | document-assets, document-assets-saveas | magic |
-| A profile-styled heading looks the same after file open, server save, reload, other browser | - | test-comprehensive-e2e, test-real-dom-element-rendering | UI |
+| A profile-styled heading looks the same after file open, server save, reload, other browser | - | test-comprehensive-e2e, test-real-dom-element-rendering, document-stylesheet | UI |
 | The server's folder layout, checksums, delete | format-html | test-real-server-save-load | http |
 | Snapshot whitelist and round trip | document-file | - | - |
 | `save-to-server.js` (file name, two-server save, messages) | save-to-server | - | - |
@@ -646,10 +683,15 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | UPPERCASE, lowercase, Capitalize in the bubble bar | text-case | text-case | magic |
 | Browser zoom estimate | browser-zoom | - | - |
 | A picture through Insert > Image and the file chooser, the Caption dialog (refused off a picture), a Figure-profile caption; bytes, caption and number after a save and an open | - | figure-picture-caption | UI |
-| Footnotes from Insert > Footnote: reading order, renumbering, hover text, removal, a save and an open | - | footnotes (**red**: finding 2f.1) | UI |
-| Audio and video players, file icons and Mermaid from the site's own copy; no request leaves the site | - | site-served-media (**red** on the dev server: finding 2f.2) | UI |
+| Footnotes from Insert > Footnote: reading order, renumbering, hover text, removal, a save and an open | - | footnotes (2f.1 fixed in `1aed166`) | UI |
+| Audio and video players, file icons and Mermaid from the site's own copy; no request leaves the site | - | site-served-media (2f.2 fixed in `63775a6`) | UI |
 | Flowchart and PlantUML pictures | - | **none**: no control makes one, and neither can be drawn (2f.3, 2f.4) | - |
-| Search and replace, undo/redo buttons, header/footer, watermark, export to HTML/image/text | - | **none** | - |
+| Search and Replace: find, step through, replace one and all, by its buttons | - | search-replace | UI |
+| Undo and Redo by their buttons, one step at a time | - | undo-redo | UI |
+| The spell check button switches the page's spell check, and the choice is kept per browser | - | spellcheck-toggle | UI |
+| Bold and the other buttons follow the caret before the next frame; a popup closes on a click outside | - | toolbar-follows-caret | UI |
+| Symbol, Chinese Date, Page Numbers, Watermark and Zoom close on a click outside and stay open on one inside | - | toolbar-popups-close | UI |
+| Header/footer, watermark, export to HTML/image/text | - | **none** | - |
 
 ### Files in `tests/e2e/` that are not e2e tests
 
@@ -662,7 +704,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | test-snapshot-profiles-presence.mjs | node. Profiles passed into `createDocumentSnapshot` come back out. |
 | test-keystroke-typing.cdp.mjs | CDP, but types nothing: it writes into a DOM node and reads the same node back. Cannot fail. |
 | test-e2e-full-workflow.mjs | http. An echo test of the server plus a stylesheet built by the same src function on both sides. |
-| test-clean-state-load.mjs | http. Feeds the server's profiles straight into `buildReferencePlan`; the editor's open path never runs. |
+| test-clean-state-load.mjs | http. Feeds the server's profiles straight into `buildReferencePlan`; the editor's open path never runs. What it means to test (a document opens with its own profiles, not the browser's) is now carried by `profile-save` through the real editor; removing the file is the writer's decision. |
 | test-real-server-save-load.mjs | http. A sound contract test of the storage server's folder format. Belongs in a server test folder. |
 
 ## 4. Debts in the tests themselves
@@ -725,6 +767,13 @@ assignment `localStorage.setItem('a', '1')` stored nothing, no junk key appeared
 `localStorage.setItem !== Storage.prototype.setItem`. (A reading of the WebIDL spec said otherwise.)
 
 ### 4.2 Tests that drive by magic
+
+**Since rewritten to drive the real controls** (2026-12-02): page-number-section, page-number-persistence,
+markdown-styles-persist, table-caption-removal and cell-borders (the batch of that day); profile-save,
+document-stylesheet and autosave-blank-guard (`cc73bff`, `ad8827b`, `5217f2a`); profiles-dialog
+(test-track-6 01, uncommitted: by hand on the harness, and with Save Profile broken the old version
+stayed green). Of the list below, the Open dialog clicked with `element.click()`, the PDF tests'
+own printing and the seven tests that remove the app's messages remain.
 
 31 of the 66 files are **magic** and 8 **mixed** (section 3). The writer's rule 2 forbids it; the
 2026-11-06 session made the three worst ones safe but did not change how they drive, as asked. The
@@ -827,6 +876,15 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
 
 Found while reading and running the tests. None of these is fixed; each wants the writer's word first.
 
+- **Two page-break changes in a row take the editor off the page** (2026-12-02, at HEAD `207c296` and
+  after the perf set). On a copy of the writer's thesis: a page break clicked (it is an atom, so the
+  click selects it) and deleted or cut, then a page break put in anywhere, by the Page tab's Page Break
+  button or by pasting; or one put in and then deleted. The page reports "Cannot read properties of
+  undefined (reading 'destroy')" from ProseMirror's `ViewTreeUpdater.destroyBetween`, inside a dispatch
+  made through Tiptap's `setMeta`, and no `.ProseMirror` is left: only the toolbar. One change alone is
+  fine, and a fresh document with one page break does not do it. Removed with Backspace instead, the
+  error is thrown and the editor survives. Moving a page break is exactly this. What autosave does
+  afterwards was not looked at. Handed to a fix session; no test holds it yet.
 - **The floating contents covers the page in a narrow window.** At 800x600 (the size of a headless
   browser, and of a small laptop window) its "No headings yet" panel and its toggle sit over the
   document's text area, over the right-hand column of a table: `cell-borders`' mouse drag across the
@@ -870,6 +928,13 @@ Found while reading and running the tests. None of these is fixed; each wants th
 
 Not app faults, but worth knowing:
 
+- Withdrawn (2026-12-02): the test track reported that Symbol, Chinese Date, Page Numbers, Watermark and
+  Zoom stay open when the page is clicked. Its probe clicked the first paragraph 30 px from its left
+  edge, at (549, 237) at 1600x1000, which lies inside all five popups; they were right to stay open.
+  Clicked outside their boxes they close, which `toolbar-popups-close` holds.
+- The stylesheet strip on opening (`extractDocumentHtml` in `open-json.vue`) is a second guard:
+  ProseMirror's parser ignores `<style>` elements itself, so with the strip removed no CSS reaches the
+  document (`document-stylesheet`, run on a copy of HEAD).
 - In the private headless browser, `document-assets-saveas` returned with one page tab more than it
   started with; a moment later the tab was gone. A tab closed with `Target.closeTarget` can still be
   listed for a short while, so a tab count taken immediately after a test can be one too high.
@@ -1017,12 +1082,16 @@ still touch the writer's work.
 13. *Rewrite the magic tests to drive the real controls*, starting where the magic hides the
     requirement (4.2): page-number-section and page-number-persistence (the Page Numbers panel, Save,
     the Open dialog), markdown-styles-persist (the real Save), table-caption-removal and cell-borders (a
-    real save and open), profile-save (the Profiles dialog), profiles-dialog (mouse clicks).
+    real save and open), profile-save (the Profiles dialog), profiles-dialog (mouse clicks). **Written**
+    for all eight (4.2); profiles-dialog is test-track-6 01, uncommitted. Left: the Open dialog clicked
+    with `element.click()` in four tests, the PDF tests' own printing, and the seven tests that remove
+    the app's messages.
 14. *Smoke tests for what moved off the CDN* (STATE.md item 3): audio and video, flowchart, PlantUML,
     mermaid and the file icons are served but were never run. **Written** for audio, video, file icons
-    and Mermaid (`site-served-media`, 2f), and red on the dev server for an app reason (2f.2);
-    flowchart and PlantUML cannot be reached or drawn (2f.3, 2f.4).
+    and Mermaid (`site-served-media`, 2f), and red on the dev server for an app reason (2f.2, fixed in
+    `63775a6`); flowchart and PlantUML cannot be reached or drawn (2f.3, 2f.4).
 15. *Tests for features a thesis uses that nothing covers*: footnotes, the caption dialog, images through
     the Insert tab, table insert/merge/split, the Margins and Size dialogs on a one-section document,
     search and replace, undo and redo by their buttons. **Written** for footnotes, the caption dialog,
-    pictures through the Insert tab and the table operations (2f); the rest waits.
+    pictures through the Insert tab and the table operations (2f), and search and replace and undo and
+    redo (`3032b20`, `2946ef8`); the Margins and Size dialogs on a one-section document wait.

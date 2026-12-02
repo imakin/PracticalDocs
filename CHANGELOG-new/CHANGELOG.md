@@ -1,3 +1,7 @@
+### The Test Plan Records How The Performance Work Was Checked
+
+- `Updated`: `tests/TEST-PLAN.md`. Section 2g, new, says how the sixteen performance patches were checked and which tests changed with them. Section 3 marks the nine tests that now drive the real controls and lists the tests added since. Section 5 records the page-break crash found while checking and withdraws the report about five popups. Sections 4.2 and 7 say what is left.
+
 ### profiles-dialog Is Driven By Hand, And Follows The Switch To The Page
 
 - `Found By The Test Plan` (4.2): the test said it was driven through real clicks, but every click was `element.click()`, its document was put in with `setContent`, and the numbering it read was turned off with `updateNumberingProfile`, so the edit dialog's own Save never ran. With Save Profile changed to drop the numbering state, it stayed green, 7 of 7.
