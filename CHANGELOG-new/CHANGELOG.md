@@ -1,3 +1,13 @@
+### The Undo And Redo Buttons, Driven By Hand
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test had pressed Undo or Redo.
+- `Test script`: `tests/e2e/undo-redo.cdp.mjs`, on the shared harness, by mouse and keyboard only, the buttons found by their icons: on an empty document both are refused; a sentence typed, Undo takes it back, Redo puts it back; a word made bold with the Bold button, the bold taken off and put back; the sentence given Title 1 with its profile card, made a sentence again and a chapter again; a table chosen on the Insert Table grid, removed by Undo and brought back by Redo; after an Undo, new typing leaves Redo refused. It saves nothing.
+- `Checked`: 18 of 18 on HEAD, twice. Two breaks made on purpose in a copy of HEAD were each caught: the Undo button not calling the editor's undo, and the Redo button not calling its redo.
+
+  ```bash
+  npm run test:stack -- run undo-redo
+  ```
+
 ### Search And Replace, Driven By Hand
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test had opened the Search and Replace dialog.
