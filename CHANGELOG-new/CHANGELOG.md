@@ -1,3 +1,14 @@
+### Code Is Highlighted By One Plugin
+
+- `Found While Measuring`: the editor had two code highlighting plugins, `lowlight$` and `lowlight$1`. Tiptap's `extend()` copies every field of the extension it extends into the new one, and `this.parent` is then the same field of that extension; `CodeBlockLowlight`'s plugins are its parent's plus a highlighting plugin, and the code block, extended from it without naming its plugins, ran that function twice - as itself and as its own parent. Each plugin walks the whole document twice after every transaction, looking for code blocks whether there are any or not: on a copy of the writer's thesis, with the CPU slowed four times, 10.4 ms of every character typed, in a document with no code block. Both drew the same highlighting, which the view merged into one.
+- `Changed`: the code block names its plugins as upstream's, called once. `src/extensions/code-block/index.js`.
+- `What The Writer Sees`: the same highlighting, the same markup; a character typed costs about 5 ms less with the CPU slowed four times.
+- `Test script`: `tests/e2e/code-highlight-once.cdp.mjs` types a code block with the fence shortcut, key by key, and two lines of code, and checks that the code is highlighted and that the editor has one highlighting plugin (read from the editor, never driven through it); then, after a line typed in the paragraph below the block, that the code is still highlighted. Before the fix 4 of 5 checks pass - two plugins - and after, 5 of 5.
+
+  ```bash
+  npm run test:e2e:code-highlight-once
+  ```
+
 ### The Section Insets Are Moved With An Edit, Not Rebuilt
 
 - `Measured For The Writer`: a document with sections on different paper - the writer's thesis has landscape ones - gives every block at the top of the document a decoration naming its section and the inset that section takes. They were rebuilt after every transaction that changed the document: a walk of the whole document for its page breaks, and a decoration for each of 553 blocks. On a copy of the thesis, with the CPU slowed four times: 18 ms of every character typed. In a document whose sections are all alike there are no decorations, but the walk was still made.

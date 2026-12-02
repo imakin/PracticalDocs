@@ -90,6 +90,20 @@ const customCodeBlock = CodeBlock.extend({
     }
   },
   /**
+   * The upstream plugins, once.
+   *
+   * Tiptap's `extend()` copies every field of the extension it extends into the new one, and
+   * `this.parent` is then the same field of that extension. `CodeBlockLowlight`'s plugins are its
+   * parent's plus a highlighting plugin, so a code block extended without naming this field ran that
+   * function twice, as itself and as its own parent, and the editor had two highlighting plugins.
+   * Each walks the whole document twice for every transaction, looking for code blocks, whether or not
+   * there are any, and both drew the same highlighting. Named here, `this.parent` is upstream's own,
+   * which runs once.
+   */
+  addProseMirrorPlugins() {
+    return this.parent?.() ?? []
+  },
+  /**
    * The fence shortcuts, taking a language name the way it is usually written.
    *
    * Upstream's take only lower-case letters after the backticks, `[a-z]+`, so ```` ```c++ ````,
