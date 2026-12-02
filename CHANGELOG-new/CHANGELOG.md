@@ -1,3 +1,13 @@
+### table-caption-removal Saves And Opens Through The Real Controls
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test's "saving and reopening" was `getHTML` fed back to `setContent`, its tables and its legacy document came from `setContent`, and it asked the caption command directly whether it applied to a table. The real save, the stored file, the Open dialog and the Caption button never took part, though a save and an open were exactly what grew the table by a row.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a chapter typed and given Title 1, a 2 x 2 table chosen on the Insert Table grid and typed; two rounds of the save popup's Save to the test's own storage server, New Document and the Open dialog, each checked on the page (two rows, the same cells, no caption, no text outside the cells) and in the stored file (no caption, no composed label); a document written before the removal, carrying the old `<caption>`, stored by the test on its own server as its fixture, opened through the Open dialog, saved again and opened once more: the caption goes instead of becoming a row, the stored file loses it and keeps the table's reference id; and with the caret in a cell, the Insert tab's Caption button cannot be pressed.
+- `Checked`: 22 of 22 on HEAD, twice. Two breaks made on purpose in a copy of HEAD were each caught: the table no longer dropping a stored `<caption>` (4 fail; the caption came back as a third row, "Tabel 1: Ringkasan"), and the Caption button taking a cell for a target (1 fail).
+
+  ```bash
+  npm run test:stack -- run table-caption-removal
+  ```
+
 ### page-number-persistence Sets, Saves And Opens Through The Real Controls
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test wrote the page number settings into the page object, saved through `saveContent` with the request caught on its way out, and fed that request's snapshot to `openDocumentFile`. Neither the Page Numbers panel, nor the stored file, nor the Open dialog took part.

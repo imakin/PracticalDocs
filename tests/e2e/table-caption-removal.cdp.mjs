@@ -1,155 +1,42 @@
 /**
- * A table carries no text the user did not write.
+ * A table carries no text the writer did not write, and a save and an open add nothing to it.
  *
  * The table used to render a `<caption>` holding `label: caption`, composed by the editor from the
  * numbering profile. It was not editable in place and it could not survive a save: the table schema
  * is `tableRow+` and nothing parses `<caption>`, so reopening a saved file made ProseMirror fit that
- * text somewhere, and it wrapped it into a row. Every save and load grew the table by one row.
+ * text somewhere, and it wrapped it into a row. Every save and open grew the table by one row.
  *
- * This test drives the real editor. It asserts on what is rendered and on what a round trip through
- * the save format produces, not on the attribute the caption used to be stored in.
+ * An earlier version built its tables with `setContent`, "saved and reopened" by feeding `getHTML`
+ * back to `setContent`, and asked the caption command directly whether it applied to a table: the
+ * real save, the stored file, the Open dialog and the Caption button never took part. This one does
+ * what the writer does, with the mouse and the keyboard:
  *
- * Endpoints come from EDITOR_URL and CDP_URL. Per adr/0006 there is no built-in fallback.
+ * - a chapter heading typed and given Title 1, a 2 x 2 table chosen on the Insert Table grid and typed;
+ * - saved with the save popup's Save to the test's own storage server, New Document, opened through
+ *   the Open dialog; then saved and opened a second time: the table keeps two rows, its cells, and no
+ *   text outside them, on the page and in the stored file;
+ * - a document written before the removal, carrying the old `<caption>`, opened through the Open
+ *   dialog and saved again: the caption goes instead of becoming a row, and does not come back;
+ * - with the caret in a cell, the Caption button cannot be pressed.
+ *
+ * The legacy document is the test's own fixture: no build today can write it, so the test stores it
+ * on its own server, under a name of its own, before opening it the way the writer would. Both of the
+ * test's documents are removed before the run and on every way out; no other document is opened.
+ *
+ * Endpoints come from EDITOR_URL, CDP_URL and STORAGE_URL. Per adr/0006 there is no built-in fallback.
  */
-import WebSocket from 'ws'
+import { openEditor, request, required, sleep } from './lib/harness.mjs'
 
-const required = (name) => {
-  const value = process.env[name]
-  if (!value) {
-    console.error(`FAIL: ${name} is not set. Runtime endpoints are per-session configuration (adr/0006).`)
-    process.exit(1)
-  }
-  return value
-}
-const CDP = required('CDP_URL').replace(/\/$/, '')
-const EDITOR_URL = required('EDITOR_URL')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-const version = await fetch(`${CDP}/json/version`).catch(() => null)
-if (!version?.ok) {
-  console.error(`FAIL: no CDP endpoint at ${CDP}.`)
-  process.exit(1)
-}
-const { webSocketDebuggerUrl } = await version.json()
-const ws = new WebSocket(webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 })
-const pending = new Map()
-await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej) })
-ws.on('message', (raw) => {
-  const msg = JSON.parse(String(raw))
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id)
-    pending.delete(msg.id)
-    if (msg.error) reject(new Error(JSON.stringify(msg.error)))
-    else resolve(msg.result)
-  }
-})
-let nextId = 0
-const call = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    nextId += 1
-    pending.set(nextId, { resolve, reject })
-    ws.send(JSON.stringify({ id: nextId, method, params, ...(sessionId ? { sessionId } : {}) }))
-  })
-
-const { targetId } = await call('Target.createTarget', { url: EDITOR_URL })
-const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true })
-await call('Runtime.enable', {}, sessionId)
-
-const PERSISTED_KEYS = [
-  'practicaldocs:default:document',
-  'practicaldocs:profiles',
-  'practicaldocs:server-url',
-  'practicaldocs:server-url-2',
-]
-let persistedBefore = null
-const evaluate = async (expression) => {
-  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId)
-  if (r.exceptionDetails) {
-    throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails))
-  }
-  return r.result.value
-}
-const finish = async (code) => {
-  if (persistedBefore) {
-    await evaluate(`(() => {
-      const frozen = ${JSON.stringify(PERSISTED_KEYS)}
-      const si = localStorage.setItem.bind(localStorage), ri = localStorage.removeItem.bind(localStorage)
-      localStorage.setItem = (k, v) => { if (!frozen.includes(k)) si(k, v) }
-      localStorage.removeItem = (k) => { if (!frozen.includes(k)) ri(k) }
-      const saved = ${JSON.stringify(persistedBefore)}
-      for (const [k, v] of Object.entries(saved)) { if (v === null) ri(k); else si(k, v) }
-      return true
-    })()`).catch(() => {})
-  }
-  await call('Target.closeTarget', { targetId }).catch(() => {})
-  ws.close()
-  process.exit(code)
-}
-let bailing = false
-const bail = async (e) => {
-  if (bailing) return
-  bailing = true
-  console.error('\nRESULT: FAILED -- unexpected error')
-  console.error(e?.stack || String(e))
-  await finish(1)
-}
-process.on('uncaughtException', bail)
-process.on('unhandledRejection', bail)
-// Ctrl+C, and the kill `timeout` sends, close the tab and put the keys back like any other ending.
-process.on('SIGINT', () => finish(130))
-process.on('SIGTERM', () => finish(143))
-
-for (let i = 0; i < 150; i += 1) {
-  if (await evaluate(`!!document.querySelector('.ProseMirror')`)) break
-  await sleep(200)
-}
-await sleep(2000)
-const wired = await evaluate(`(() => {
-  let el = document.querySelector('.ProseMirror')
-  while (el && !el.__vueParentComponent) el = el.parentElement
-  if (!el) return 'NO_VUE_COMPONENT'
-  let inst = el.__vueParentComponent
-  while (inst) {
-    const p = inst.provides || {}
-    if (p.editor?.value?.state) { window.__ed = p.editor.value; break }
-    inst = inst.parent
-  }
-  return window.__ed ? 'OK' : 'NO_EDITOR'
-})()`)
-if (wired !== 'OK') {
-  console.error(`FAIL: could not reach the editor internals: ${wired}`)
-  await finish(1)
-}
-persistedBefore = await evaluate(`(() => {
-  const o = {}; for (const k of ${JSON.stringify(PERSISTED_KEYS)}) o[k] = localStorage.getItem(k); return o
-})()`)
-// No real server can be reached while this runs: the first Server API URL points at a name under
-// `.invalid`, which never resolves, and the second is removed. Both are put back at the end.
-await evaluate(`(() => {
-  localStorage.setItem('practicaldocs:server-url', 'http://table-caption-removal.invalid/api/documents/save')
-  localStorage.removeItem('practicaldocs:server-url-2')
-  return true
-})()`)
-
-const failures = []
-const check = (label, ok, detail) => {
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? ` -- ${detail}` : ''}`)
-  if (!ok) failures.push(label)
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DOC = 'pdoc-test-table-caption-removal'
+const LEGACY_DOC = 'pdoc-test-table-caption-legacy'
+const removeOwnDocuments = async () => {
+  for (const name of [DOC, LEGACY_DOC]) await request('DELETE', `${STORAGE}/api/documents/${name}`).catch(() => null)
 }
 
-// The fixture. Two rows, four cells, and a heading so the table profile has an {h1} to number under.
-// Nothing here is a caption; every word in it was typed.
-const FIXTURE = [
-  '<h1>Chapter</h1>',
-  '<table><tbody>',
-  '<tr><td><p>r1c1</p></td><td><p>r1c2</p></td></tr>',
-  '<tr><td><p>r2c1</p></td><td><p>r2c2</p></td></tr>',
-  '</tbody></table>',
-].join('')
-
-// A document written before captions were removed. This is what the old renderHTML produced, and
-// opening it is what grew a row. Kept verbatim as the migration case.
-const LEGACY = [
+// A document written before captions were removed: what the old renderHTML produced. Opening it is
+// what grew a row.
+const LEGACY_HTML = [
   '<h1>Chapter</h1>',
   '<table data-caption="Ringkasan" data-reference-id="ref-legacy-table">',
   '<caption class="pdoc-node-table-caption" contenteditable="false">Tabel 1: Ringkasan</caption>',
@@ -159,19 +46,112 @@ const LEGACY = [
   '</tbody></table>',
 ].join('')
 
-const load = (html) => `(async () => {
-  window.__ed.commands.setContent(${JSON.stringify(html)})
-  await new Promise((r) => setTimeout(r, 1500))
-  return true
-})()`
+const health = await request('GET', `${STORAGE}/api/health`).catch(() => null)
+if (health?.status !== 200) {
+  console.error(`FAIL: no storage server at ${STORAGE}.`)
+  process.exit(1)
+}
+await removeOwnDocuments()
 
-// Rows, cell text, and any text the table renders that is not inside a cell. The last one is the
-// point of the whole exercise: it is what the user saw and could not remove.
-const inspect = `(() => {
-  const table = document.querySelector('.ProseMirror table')
-  if (!table) return { missing: true }
+const t = await openEditor({ name: 'table-caption-removal', defaultProfiles: true, serverUrl: `${STORAGE}/api/documents/save` })
+t.atExit(removeOwnDocuments)
+const { evaluate, click, clickAt, mouse, type, key, check, byText } = t
+
+// ---------------------------------------------------------------------------------------------
+// Controls, found by the words on them the way the writer finds them.
+// ---------------------------------------------------------------------------------------------
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
+const ribbonButton = (text) =>
+  `[...document.querySelectorAll('.pdoc-menu-button, .pdoc-ribbon button, button')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().toLowerCase() === ${JSON.stringify(text.toLowerCase())})`
+const ribbonTab = (name) => byText('.pdoc-ribbon-tabs-item', name)
+const profileCard = (name) =>
+  `[...document.querySelectorAll('.pdoc-heading-container .card')]` +
+  `.find((el) => el.offsetParent && (el.textContent || '').trim().startsWith(${JSON.stringify(name)}))`
+const STATUS = `[...document.querySelectorAll('button')].find((el) => el.offsetParent && /^(Unsaved|Saved)/.test((el.textContent || '').trim()))`
+const FILE_NAME = `[...document.querySelectorAll('.pdoc-server-url-field')].find((el) => el.offsetParent && (el.querySelector('.pdoc-server-url-label')?.textContent || '').startsWith('File Name'))?.querySelector('input')`
+const dialogButton = (header, text) => `(() => {
+  const head = [...document.querySelectorAll('[class*="dialog__header"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(header)}))
+  let box = head
+  const find = (el) => [...el.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim() === ${JSON.stringify(text)})
+  while (box && !find(box)) box = box.parentElement
+  return box ? find(box) : null
+})()`
+const rowButton = (name) => `(() => {
+  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && (el.textContent || '').includes(${JSON.stringify(name)}))
+  return row ? [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open Document') : null
+})()`
+const cellWith = (text) =>
+  `[...document.querySelectorAll('.pdoc-page-content table td, .pdoc-page-content table th')].find((c) => (c.textContent || '').trim() === ${JSON.stringify(text)})`
+
+const until = async (expression, { tries = 40, every = 300 } = {}) => {
+  for (let i = 0; i < tries; i += 1) {
+    if (await evaluate(`!!(${expression})`)) return true
+    await sleep(every)
+  }
+  return false
+}
+const messages = () => evaluate(`[...document.querySelectorAll('[class*="message"]')].filter((el) => el.offsetParent).map((el) => (el.textContent || '').trim()).filter(Boolean)`)
+const newMessage = async (before) => {
+  for (let i = 0; i < 40; i += 1) {
+    await sleep(500)
+    const text = (await messages()).find((m) => !before.includes(m) && !/saving/i.test(m))
+    if (text) return text
+  }
+  return ''
+}
+const openStatusPopup = async () => {
+  await click('the save status button', STATUS)
+  await until(button('Open Document...'))
+}
+// Save under a name: the File Name field filled, then Save. Returns the message the save showed.
+const saveAs = async (name) => {
+  await openStatusPopup()
+  const spot = await t.centreOf(FILE_NAME)
+  await clickAt(spot.x, spot.y, { clickCount: 3 })
+  await type(name)
+  await sleep(300)
+  const before = await messages()
+  await click('Save', button('Save'))
+  const said = await newMessage(before)
+  await clickAt(1500, 600)
+  await sleep(600)
+  return said
+}
+const newDocument = async () => {
+  await openStatusPopup()
+  await click('New Document', button('New Document'))
+  await sleep(600)
+  await click('the confirmation', dialogButton('Create New Document?', 'New Document'))
+  await sleep(1500)
+}
+const openFromServer = async (name) => {
+  await openStatusPopup()
+  await click('Open Document...', button('Open Document...'))
+  const listed = await until(rowButton(name), { tries: 30 })
+  if (!listed) return false
+  await click(`the row of ${name}`, rowButton(name))
+  await sleep(900)
+  if (await evaluate(`!!(${dialogButton('Replace the current document?', 'Open Document')})`)) {
+    await click('the confirmation', dialogButton('Replace the current document?', 'Open Document'))
+  }
+  await until(`document.querySelector('.pdoc-page-content table')`)
+  await t.waitForLayout()
+  return true
+}
+const storedHtml = async (name) => {
+  const r = await request('GET', `${STORAGE}/api/documents/load?id=${name}`)
+  return r.status === 200 ? JSON.parse(r.body).document?.html || '' : ''
+}
+
+// Rows, cell text, and any text the table renders that is not inside a cell: what the writer saw
+// and could not remove. Read, never written.
+const inspect = () => evaluate(`(() => {
+  const table = document.querySelector('.pdoc-page-content table')
+  if (!table) return null
   const rows = [...table.querySelectorAll('tr')]
-  const cellText = rows.map((tr) => [...tr.children].map((c) => (c.textContent || '').trim()).join('|'))
+  const cells = rows.map((tr) => [...tr.querySelectorAll('td, th')].map((c) => (c.textContent || '').trim()))
   const inCells = new Set()
   for (const cell of table.querySelectorAll('td, th')) {
     const inner = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, null)
@@ -186,77 +166,104 @@ const inspect = `(() => {
     const value = (node.textContent || '').trim()
     if (value) stray.push(value)
   }
-  return {
-    rows: rows.length,
-    cellText,
-    stray,
-    captions: table.querySelectorAll('caption').length,
-    html: window.__ed.getHTML(),
-  }
-})()`
-
-console.log('\nA freshly built table renders nothing but its cells')
-await evaluate(load(FIXTURE))
-const fresh = await evaluate(inspect)
-if (fresh.missing) {
-  console.error('FAIL: the fixture produced no table')
-  await finish(1)
-}
-check('the table has exactly the two rows it was given', fresh.rows === 2,
-  `${fresh.rows} rows: ${JSON.stringify(fresh.cellText)}`)
-check('the table renders no caption element', fresh.captions === 0, `${fresh.captions} caption element(s)`)
-check('the table renders no text outside its cells', fresh.stray.length === 0, JSON.stringify(fresh.stray))
-check('the saved html carries no caption', !fresh.html.includes('<caption'), fresh.html.slice(0, 200))
-check('the saved html carries no composed label', !/Tabel\s*\d|Table\s*\d/.test(fresh.html), fresh.html.slice(0, 200))
-
-console.log('\nSaving and reopening does not grow the table')
-let previous = fresh
-for (let cycle = 1; cycle <= 3; cycle += 1) {
-  await evaluate(load(previous.html))
-  const again = await evaluate(inspect)
-  check(`round trip ${cycle} keeps two rows`, again.rows === 2,
-    `${again.rows} rows: ${JSON.stringify(again.cellText)}`)
-  check(`round trip ${cycle} keeps the cells unchanged`,
-    JSON.stringify(again.cellText) === JSON.stringify(fresh.cellText),
-    `${JSON.stringify(again.cellText)} vs ${JSON.stringify(fresh.cellText)}`)
-  check(`round trip ${cycle} adds no text outside the cells`, again.stray.length === 0, JSON.stringify(again.stray))
-  previous = again
-}
-
-console.log('\nA document written before the removal loses the caption instead of gaining a row')
-await evaluate(load(LEGACY))
-const migrated = await evaluate(inspect)
-check('the legacy caption does not become a row', migrated.rows === 2,
-  `${migrated.rows} rows: ${JSON.stringify(migrated.cellText)}`)
-check('the legacy caption text is gone from the table', migrated.stray.length === 0, JSON.stringify(migrated.stray))
-check('the legacy caption is not written back', !migrated.html.includes('Ringkasan'), migrated.html.slice(0, 300))
-check('the legacy table keeps its reference id', migrated.html.includes('ref-legacy-table'), migrated.html.slice(0, 300))
-
-await evaluate(load(migrated.html))
-const migratedAgain = await evaluate(inspect)
-check('reopening the migrated document still gives two rows', migratedAgain.rows === 2,
-  `${migratedAgain.rows} rows: ${JSON.stringify(migratedAgain.cellText)}`)
-
-console.log('\nThe caption dialog no longer applies to a table')
-const attempted = await evaluate(`(async () => {
-  window.__ed.commands.setContent(${JSON.stringify(FIXTURE)})
-  await new Promise((r) => setTimeout(r, 1200))
-  const cell = document.querySelector('.ProseMirror table td')
-  const pos = window.__ed.view.posAtDOM(cell, 0)
-  window.__ed.commands.setTextSelection(pos + 1)
-  window.__ed.commands.focus()
-  await new Promise((r) => setTimeout(r, 600))
-  const applied = window.__ed.commands.setReferenceCaption('Ringkasan')
-  await new Promise((r) => setTimeout(r, 600))
-  return { applied, html: window.__ed.getHTML() }
+  return { rows: rows.length, cells, stray, captions: table.querySelectorAll('caption').length }
 })()`)
-check('setting a caption inside a table is refused', attempted.applied === false, String(attempted.applied))
-check('nothing was written into the document', !attempted.html.includes('Ringkasan'), attempted.html.slice(0, 300))
+const show = (x) => JSON.stringify(x)
+const CELLS = [['Metrik', 'Nilai'], ['Latensi', '12 ms']]
+const sameCells = (s, cells) => !!s && JSON.stringify(s.cells) === JSON.stringify(cells)
 
-if (failures.length) {
-  console.log(`\nRESULT: FAILED -- ${failures.length} check(s) failed:`)
-  failures.forEach((f) => console.log(`  - ${f}`))
-  await finish(1)
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase A: a table made by hand renders nothing but its cells')
+
+await click('the empty page', `document.querySelector('.ProseMirror p')`)
+await type('Hasil Pengujian')
+await key('Enter')
+await click('the Home tab of the ribbon', ribbonTab('Home'))
+await sleep(400)
+await click('the chapter heading', `[...document.querySelectorAll('.pdoc-page-content p')].find((p) => p.textContent.includes('Hasil Pengujian'))`)
+await click('the Title 1 profile card', profileCard('Title 1 (H1)'))
+await sleep(800)
+await click('the empty line under it', `[...document.querySelectorAll('.ProseMirror > p')].pop()`)
+await click('the Table tab of the ribbon', ribbonTab('Table'))
+await sleep(500)
+await click('Insert Table', ribbonButton('Insert Table'))
+await until(`document.querySelector('.pdoc-table-grid .row .cell')?.offsetParent`)
+const corner = await t.centreOf(`document.querySelectorAll('.pdoc-table-grid .row')[1]?.querySelectorAll('.cell')[1]`)
+await mouse('mouseMoved', corner.x - 15, corner.y - 15)
+await sleep(150)
+await mouse('mouseMoved', corner.x, corner.y)
+await sleep(200)
+await clickAt(corner.x, corner.y)
+await until(`document.querySelector('.pdoc-page-content table')`)
+await sleep(500)
+for (let r = 0; r < 2; r += 1) {
+  for (let c = 0; c < 2; c += 1) {
+    await type(CELLS[r][c])
+    if (!(r === 1 && c === 1)) await key('Tab')
+    await sleep(60)
+  }
 }
-console.log('\nRESULT: PASSED -- a table renders only its cells, and a save and load cycle adds nothing.')
-await finish(0)
+await t.waitForLayout()
+const a = await inspect()
+console.log(`          ${show(a)}`)
+check('the table has the two rows and the cells typed', a?.rows === 2 && sameCells(a, CELLS), show(a))
+check('it renders no caption element and no text outside its cells', a?.captions === 0 && a?.stray.length === 0, show(a))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase B: two saves and opens leave the table as it was')
+
+for (const cycle of [1, 2]) {
+  const said = await saveAs(DOC)
+  check(`save ${cycle} reached the test's own server`, said.includes(DOC), said)
+  const html = await storedHtml(DOC)
+  check(`the stored file ${cycle} carries no caption and no composed label`,
+    !!html && !html.includes('<caption') && !/Tabel\s*\d|Table\s*\d/.test(html), html.slice(0, 160))
+  await newDocument()
+  check(`New Document ${cycle} leaves no table`, (await inspect()) === null)
+  check(`open ${cycle}: the document is listed and opens`, await openFromServer(DOC))
+  const back = await inspect()
+  console.log(`          ${show(back)}`)
+  check(`open ${cycle}: two rows, the same cells, nothing outside them`,
+    back?.rows === 2 && sameCells(back, CELLS) && back?.stray.length === 0 && back?.captions === 0, show(back))
+}
+await t.shoot('table-caption-removal-reopened.png')
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase C: a document written before the removal loses the caption instead of gaining a row')
+
+// Stored by the test, as no build today can write it: the fixture, on the test's own server.
+const stored = await request('POST', `${STORAGE}/api/documents/save`, JSON.stringify({
+  id: LEGACY_DOC, filename: LEGACY_DOC, title: LEGACY_DOC, html: LEGACY_HTML, profiles: [], pageSettings: null,
+}))
+check('the legacy document is on the test\'s own server', stored.status === 200, `HTTP ${stored.status}`)
+await newDocument()
+check('it opens through the Open dialog', await openFromServer(LEGACY_DOC))
+const LEGACY_CELLS = [['r1c1', 'r1c2'], ['r2c1', 'r2c2']]
+const c = await inspect()
+console.log(`          ${show(c)}`)
+check('the legacy caption did not become a row', c?.rows === 2 && sameCells(c, LEGACY_CELLS), show(c))
+check('and its text is nowhere in the table', c?.stray.length === 0 && c?.captions === 0 && !(await evaluate(`document.querySelector('.pdoc-page-content').textContent.includes('Ringkasan')`)), show(c))
+const resaved = await saveAs(LEGACY_DOC)
+check('saved again', resaved.includes(LEGACY_DOC), resaved)
+const legacyHtml = await storedHtml(LEGACY_DOC)
+check('the stored file no longer carries the caption', !!legacyHtml && !legacyHtml.includes('Ringkasan') && !legacyHtml.includes('<caption'), legacyHtml.slice(0, 200))
+check('and the table keeps its reference id', legacyHtml.includes('ref-legacy-table'), legacyHtml.slice(0, 200))
+await newDocument()
+check('opened once more', await openFromServer(LEGACY_DOC))
+const c2 = await inspect()
+check('it still has two rows', c2?.rows === 2 && sameCells(c2, LEGACY_CELLS) && c2?.stray.length === 0, show(c2))
+
+// ---------------------------------------------------------------------------------------------
+console.log('\nCase D: with the caret in a cell, the Caption button cannot be pressed')
+
+await click('the cell "r1c1"', cellWith('r1c1'))
+await click('the Insert tab of the ribbon', ribbonTab('Insert'))
+await sleep(500)
+const refused = await evaluate(`(() => {
+  const el = [...document.querySelectorAll('.pdoc-menu-button, .pdoc-ribbon button, button')].find((b) => b.offsetParent && (b.textContent || '').trim() === 'Caption')
+  if (!el) return null
+  return el.disabled === true || el.classList.contains('disabled') || el.getAttribute('aria-disabled') === 'true' || !!el.closest('[disabled], .disabled, [class*="is-disabled"]')
+})()`)
+check('Caption is refused inside a table', refused === true, String(refused))
+
+await t.done('a table renders only its cells, and saves and opens add nothing to it.')
