@@ -1,3 +1,14 @@
+### Five Toolbar Popups Close On A Click In The Page
+
+- `Found By The Test Track`: Symbol, Chinese Date, Page Numbers, Watermark and Zoom were seen to stay open when the page was clicked, on the old code and the new alike, while the other 36 popups closed.
+- `Why`: they hang down over the top of the page, and the spot clicked as "the page", the start of the first paragraph, lay under all five. A click there is a click inside the popup, which keeps it open as it keeps every popup open (on the Chinese Date list it picks a date). A click on the page beside them, below them, or on the grey on either side of the page closes all five. No app code is changed.
+- `What The Writer Sees`: nothing new. These popups close on a click anywhere outside them; a click on them keeps them open.
+- `Test script`: `tests/e2e/toolbar-popups-close.cdp.mjs` opens each of the five from its ribbon tab by mouse and clicks a spot inside it that does nothing: it must stay open and the document stay as it was. Then the page is clicked at two spots taken from the popup's own box, 30 px to its right on the line it covers and 30 px below it, each checked to be the page before the click, the popup opened again in between: each click must close it. 45 checks, green three runs of three, and green on HEAD without the perf patches. Shown able to fail on copies of the code broken on purpose: with the toolbar's click-outside listener closing nothing, red on both page clicks for Symbol, Page Numbers and Watermark (6); with a click inside counted as outside, red on "stays open" for the same three (3); with the dropdown lists held visible, red on both page clicks for Chinese Date and Zoom (4).
+
+  ```bash
+  npm run test:e2e:toolbar-popups-close
+  ```
+
 ### The Undo And Redo Buttons, Driven By Hand
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md`: no test had pressed Undo or Redo.
