@@ -1,3 +1,13 @@
+### page-number-persistence Sets, Saves And Opens Through The Real Controls
+
+- `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the test wrote the page number settings into the page object, saved through `saveContent` with the request caught on its way out, and fed that request's snapshot to `openDocumentFile`. Neither the Page Numbers panel, nor the stored file, nor the Open dialog took part.
+- `Test script`: rewritten on the shared harness, by mouse and keyboard only: a two-sheet document typed; in the Page Numbers panel Show page numbers, Position top right, Chapter first page bottom centre, numerals i, ii, iii, Start at 3 and the template "- {number} -", each through its own control, and the numbers checked on both sheets ("- iii -" bottom centre on the first, a chapter's first page; "- iv -" top right on the second); saved with the save popup's Save to the test's own storage server under its own name, and the stored page settings read back from the server; the page reloaded, which leaves no numbering because page settings are not kept in the browser, and the document opened through the Open dialog, where the numbers and the panel's values must come back.
+- `Checked`: 9 of 9 on HEAD, twice. Three breaks made on purpose in a copy of HEAD were each caught: the original fault, `validatePage` without `pageNumber` (2 fail), the save sending the page settings without the numbering (3 fail), and the panel's Start at not applied (4 fail).
+
+  ```bash
+  npm run test:stack -- run page-number-persistence
+  ```
+
 ### markdown-styles-persist Saves And Opens Through The Real Controls
 
 - `Asked For By The Writer`, as P2 of `tests/TEST-PLAN.md` (debt 4.2): the fault this test guards was "the save never sent the markdown styles", and the test built the save request itself, with the styling copied out of the snapshot, so that fault could never turn it red. Its markdown blocks came from `setContent`.
