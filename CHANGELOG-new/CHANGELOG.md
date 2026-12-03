@@ -1,3 +1,10 @@
+### One Click Selects A Picture That Ctrl+Z Brought Back
+
+- `Found By The Test Track`: after Ctrl+Z brought back a cropped picture, the first click on it showed no bubble and left a caret beside it; a second click selected it. Ctrl+Z leaves the picture it restores already selected. A click selecting it again then changed nothing, so the editor did not set the page's selection again, and the caret the browser had put down for the click was read back as the selection. The press on a picture no longer lets the browser place that caret. `src/extensions/image/node-view.vue`.
+- `What The Writer Sees`: one click on a picture selects it and shows its bubble, also right after Ctrl+Z.
+- `Not Changed`: the crop box. A press on it during a crop is the box's, as before.
+- `Checked`: by mouse. Before the fix, after Ctrl+Z the first click on the picture left a text selection beside it and no bubble; the second click selected it. After it, the first click selects it and shows the bubble. Every transaction of that first click was logged before the fix: the picture's own selections changed nothing, and the next one came from ProseMirror reading the page's selection. Preventing the mousedown's default, tried first from the probe alone, gave the bubble on the first click.
+
 ### Escape Leaves A Crop
 
 - `Found By The Test Track`: during a crop, Escape did nothing. Only Apply Crop, a double-click on the box or a click outside the picture ended it.

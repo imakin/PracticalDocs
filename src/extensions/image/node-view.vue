@@ -1067,6 +1067,15 @@ const onDragPointerDown = (event) => {
   setImageNodeSelection()
   selected = true
   event.stopPropagation()
+  // The picture is selected above, and the browser must not then put a caret beside it. When the
+  // picture was already selected - as Ctrl+Z leaves a picture it brings back - selecting it again
+  // changes nothing, so ProseMirror does not set the page's selection again, and the caret the
+  // browser placed for the click was read back as the selection: the first click left the picture
+  // unselected and showed no bubble, and only a second one selected it. Not while cropping, where
+  // the press belongs to the crop box.
+  if (event.button === 0 && !isCropping) {
+    event.preventDefault()
+  }
   if (!canMoveImageNode) {
     return
   }
