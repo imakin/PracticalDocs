@@ -1,3 +1,9 @@
+### Every Word The Code Asks For Has An English Word
+
+- `Found By The Test Track`, checking capitalize-4: three fixes in a day were the same fault, a word asked for by a name the English file does not have, so the page showed the name ("base.cancel", "file.limitSize", "file.preview"). Each was found by chance.
+- `Test script`: `tests/unit/locale-keys.test.mjs` reads every literal name given to `t()` in `src/` (790) and looks each up in `src/locales/en-US.json`; it fails naming each missing one and the files that ask for it. Names built at run time are not checked; the other locales are not held to it.
+- `Checked`: on HEAD red, 10 names: base.cancel, base.confirm, file.limitSize, file.preview, file.unknownName, file.unknownSize, page.footer.hide/show, page.header.hide/show. With capitalize-4 01 and 02, red on the last four only. With those four added as well (a scratch copy), green.
+
 ### The Header And Footer Buttons Have English Words
 
 - `Found By The Test Track`: its new unit test, that every word the code asks for by name has an English word, found four more with none: the header and footer buttons ask for `page.header.show`, `page.header.hide`, `page.footer.show` and `page.footer.hide`, and no locale file has a `page.header` or `page.footer` group. No toolbar shows those two buttons today, so the writer never saw it; placed anywhere, they would have shown the names. English now has them, in the file's Title Case: "Show Header", "Hide Header", "Show Footer", "Hide Footer", beside Page Numbers in the `page` group. `src/locales/en-US.json`.
