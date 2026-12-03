@@ -80,10 +80,12 @@ const rangeHas = (doc, from, to, test) => {
  * marks or attributes inside one.
  *
  * Every step is read against the document it was applied to and the one it produced. A step with a
- * position of its own (an attribute or a node mark set on one node) is checked at that position; a
- * step with a range (text replaced, a mark added or removed) at its range; and every range its map
- * says it changed is checked in both documents, which is what catches a heading deleted, inserted or
- * turned into a paragraph.
+ * position of its own (an attribute or a node mark set on one node) is checked over the node it was
+ * set on, as a step that rewrote the node's markup is checked over its range: the numbering sets its
+ * attributes one by one, and a heading next to a block it sets, or inside a table it sets, counts as
+ * touched as it did when the sync rewrote the block. A step with a range (text replaced, a mark added
+ * or removed) is checked at its range; and every range its map says it changed is checked in both
+ * documents, which is what catches a heading deleted, inserted or turned into a paragraph.
  */
 export const transactionTouches = (transaction, test) =>
   transaction.steps.some((step, index) => {
@@ -96,7 +98,7 @@ export const transactionTouches = (transaction, test) =>
       const was = before.nodeAt(step.pos)
       const is = after.nodeAt(step.pos)
       if ((was && test(was)) || (is && test(is))) return true
-      return rangeHas(before, step.pos, step.pos, test)
+      return rangeHas(before, step.pos, step.pos + (was?.nodeSize ?? 0), test)
     }
     if (typeof step.from === 'number' && typeof step.to === 'number') {
       if (rangeHas(before, step.from, step.to, test)) return true

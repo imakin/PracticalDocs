@@ -467,6 +467,41 @@ const clearProfileFontMarks = (tr, schema, pos, node, profile = null) => {
   return touched
 }
 
+/**
+ * What `tr.setNodeMarkup(pos, undefined, attrs)` would do to the node at `pos`, as attribute steps:
+ * one for each attribute whose value would change, and nothing else.
+ *
+ * The sync rewrites many blocks at once - on opening the writer's thesis, 1759 headings, captions and
+ * numbered paragraphs, whose numbers and labels the file does not store. `setNodeMarkup` replaces a
+ * block's opening and closing tokens, which is a change of range, and every plugin that follows each
+ * step's ranges through all the steps after it - Tiptap's UniqueID, the break marks, the highlighting
+ * - did that for 1759 steps against 1759: 2.3 s of the opening with the CPU slowed four times. An
+ * attribute step changes no range. The node comes out the same: its attributes are worked out by its
+ * type from the same values, as `setNodeMarkup` works them out, and its content and marks are
+ * untouched.
+ *
+ * Except the node the selection is on - a cross-reference clicked, which selects it - which is
+ * written with `setNodeMarkup`, as it always was. Its replaced opening token is what ProseMirror reads
+ * as the selected node going, so the selection becomes a cursor beside it, and undo and redo bring
+ * back a cursor; an attribute step would leave the reference selected. One node, so nothing is lost.
+ */
+const setNodeAttributes = (tr, pos, attrs) => {
+  if (tr.selection instanceof NodeSelection && tr.selection.from === pos) {
+    tr.setNodeMarkup(pos, undefined, attrs)
+    return
+  }
+  const node = tr.doc.nodeAt(pos)
+  if (!node) {
+    return
+  }
+  const next = node.type.create(attrs).attrs
+  for (const name of Object.keys(next)) {
+    if (next[name] !== node.attrs[name]) {
+      tr.setNodeAttribute(pos, name, next[name])
+    }
+  }
+}
+
 const applyTargetUpdates = (tr, updates) => {
   let changed = false
   updates.forEach((update) => {
@@ -568,7 +603,7 @@ const applyTargetUpdates = (tr, updates) => {
       }
     }
     if (nodeChanged) {
-      tr.setNodeMarkup(update.pos, undefined, attrs)
+      setNodeAttributes(tr, update.pos, attrs)
     }
   })
   return changed
@@ -615,7 +650,7 @@ const applyCrossReferenceUpdates = (tr, targets, labels = getLabels(), storage =
       hasDifferentValue(node.attrs, name, nextAttrs[name]),
     )
     if (shouldUpdate) {
-      tr.setNodeMarkup(pos, undefined, nextAttrs)
+      setNodeAttributes(tr, pos, nextAttrs)
       changed = true
     }
   }
