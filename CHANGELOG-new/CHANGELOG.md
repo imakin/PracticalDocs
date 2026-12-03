@@ -1,3 +1,9 @@
+### The Pages No Longer Depend On The Zooms The Writer Passed Through
+
+- `Found While Measuring`: a list item places its bullet or number level with its first line, from a measurement of where that line is. The measurement was taken at the page's zoom and written as if at 100 per cent, and it stayed until the list item was measured again, which a change of zoom alone does not do. So a bullet measured at 130 per cent stood 2.3 pixels lower than at 100, and still did after the zoom had gone back to 100. The layout reads the bullet as part of its line, and on a copy of the writer's thesis, back at 100 per cent after 120 and 130, 62 page breaks had moved and a page had been added - the same document, the same zoom, a different book, depending on the way the writer had come there.
+- `Changed`: the bullet's place is measured out of the zoom, in the page's own lengths, and set in the browser's own unit, so it is the same at every zoom and after any. `src/extensions/list-item/node-view.vue`.
+- `What The Writer Sees`: the bullets level with their lines at every zoom; the same pages however the zoom got where it is. At 100 per cent, on a freshly opened document, nothing changes.
+
 ### Every Zoom Is Tested To Page As 100 Per Cent
 
 - `Asked For By The Coordinator`, as the gate of the zoom fixes (perf-layout 28-30): the zoom scales the canvas and nothing else, so it must not move a page break.

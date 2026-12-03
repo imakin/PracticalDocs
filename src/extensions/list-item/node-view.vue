@@ -257,6 +257,7 @@ let pendingMenuPos = null
 const props = defineProps(nodeViewProps)
 
 const container = inject('container')
+const page = inject('page', null)
 const editor = inject('editor')
 const listItemState = $computed(() => editor?.storage?.listItem?.state)
 
@@ -449,15 +450,23 @@ const measureMarkerMetrics = () => {
   const firstLineTop = textMetrics?.firstLineTop
   const firstLineHeight = textMetrics?.firstLineHeight
   const parsedLineHeight = Number.parseFloat(lineHeight)
+  // Rects are read at the page's zoom (its `transform: scale`), and the offset written below is a CSS
+  // length inside it, as the font size beside it already is: so the rects' lengths are taken out of
+  // the zoom first. Kept at the zoom, a bullet measured at 130 per cent was drawn 2.3px lower than at
+  // 100, and stayed there until its list item was measured again - after the zoom had gone back to
+  // 100, if nothing else changed the item. Where a bullet stood then depended on the zooms the page
+  // had passed through, and so did the pages: on a copy of the writer's thesis, back at 100 per cent
+  // after 120 and 130, 62 breaks moved and a sheet was added.
+  const zoom = (page?.value?.zoomLevel || 100) / 100
   const markerLineHeight =
     Number.isFinite(firstLineHeight) && firstLineHeight > 0
-      ? firstLineHeight
+      ? firstLineHeight / zoom
       : parsedLineHeight
   const markerLineTop =
     Number.isFinite(firstLineTop) &&
     Number.isFinite(sourceRect.top) &&
     firstLineTop >= sourceRect.top
-      ? firstLineTop - sourceRect.top
+      ? (firstLineTop - sourceRect.top) / zoom
       : 0
   const markerOffsetY =
     markerLineTop +
@@ -484,9 +493,12 @@ const measureMarkerMetrics = () => {
       '--pdoc-list-marker-font-weight',
       markerFont?.fontWeight || fontWeight,
     )
+    // In whole layout units (1/64 of a pixel), which is where the browser places it: a rect read at a
+    // zoom comes back a thousandth of a pixel either side of the same length read at 100 per cent, and
+    // the bullet would otherwise stand a thousandth apart from one zoom to the next.
     wrapperElement.style.setProperty(
       '--pdoc-list-marker-offset-y',
-      `${markerOffsetY}px`,
+      `${Math.round(markerOffsetY * 64) / 64}px`,
     )
   }
 }
