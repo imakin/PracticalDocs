@@ -1,3 +1,10 @@
+### Opening A File From This Computer Over Unsaved Changes Is Tested
+
+- `Asked For In The Test Plan` (4.6): no test opened a file from this computer while changes were unsaved, nor checked the question before it.
+- `Test script`: `tests/e2e/local-file-open.cdp.mjs` opens a document file of its own through Open Document..., the dialog's From Local File tab and Choose Document File..., the browser's file chooser answered through CDP. Onto a page with nothing typed it asks nothing, and the status button says "Saved at" with no checksum digits; over unsaved changes it asks "Replace the current document?", Cancel keeps the changes, Unsaved, and Open Document replaces them, after which a reload asks nothing; a file that is not JSON changes nothing, the editor says so, and the changes stay guarded (a reload asks first). Save with the destination Local Storage writes the document into the browser and counts as a save.
+- `Not Reachable`: the editor has no control that saves to a file on this computer ("Save to JSON" was dropped from the toolbar; `saveDocumentFile` is reachable only through the editor's API), so no test through the UI can drive it.
+- `Checked`: red on copies broken on purpose: no question before opening a file over unsaved changes (4 fail), a file opened leaving the page Unsaved (2 fail), the Local Storage save reported as failed (3 fail).
+
 ### The Test Plan Names The Autosave Hook And The Gaps In Saving
 
 - `Recorded By The Test Track`, with the unsaved-changes fix: two tests, `autosave-blank-guard` and `unsaved-changes`, shorten the five-minute autosave by writing to the editor's options in code, since no control sets the interval. The test plan now names this as an accepted exception, checked once at the real five-minute interval, and gives `unsaved-changes` its row under saving and opening.
