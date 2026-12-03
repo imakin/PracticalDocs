@@ -1,3 +1,9 @@
+### The List Markers Are Measured Together
+
+- `Measured For The Writer`: each list item measures the first line of its text - its font, size and height - to set its number or bullet in the same face and at the same height, and each did it in a frame callback of its own: read, then write four custom properties. Every read after the item before had written made the browser work out the styles and layout of the whole document again. On opening a copy of the writer's thesis, 95 items, that was 823 ms with the CPU slowed four times.
+- `Changed`: the items due to be measured in a frame are measured by one frame callback, in waves: every item no other waiting item contains, all read and then all written; then the items inside those; and so on. A marker sits in the line beside its text, so its size can change how wide a list nested in its item is, and a nested item is still measured after the item around it has written its marker, as it always was. Items side by side cannot change each other's first line, so they no longer wait for each other. The measuring itself is the same code, its reads and its writes taken apart; one item's error is reported without stopping the others. `src/extensions/list-item/node-view.vue`, `src/extensions/list-item/utils.js`.
+- `What The Writer Sees`: the same numbers and bullets, in the same face, size and place; opening the thesis costs 190 ms for them instead of 823 with the CPU slowed four times.
+
 ### A Pagination Refresh No Longer Rebuilds The Section Insets
 
 - `Measured For The Writer`: every request to refresh the pagination - a picture arriving, the contents block growing, the page settings - rebuilt the decoration that gives each block at the top of the document its section and inset. Opening a copy of the writer's thesis asks for 41 refreshes, and with its 553 blocks and sixteen sections that was 733 ms of the opening with the CPU slowed four times.

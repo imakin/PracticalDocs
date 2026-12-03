@@ -229,7 +229,9 @@ import {
   getListItemContext,
   renderMarkerTemplate,
   normalizeOrderedListStart,
+  cancelMarkerMeasure,
   observeListItemMetricResize,
+  scheduleMarkerMeasure,
   unobserveListItemMetricResize,
 } from './utils'
 
@@ -259,7 +261,6 @@ let templateDialogVisible = $ref(false)
 const MARKER_TEMPLATE_TOKENS = { number: '{number}', parent: '{parent}' }
 let pendingTemplate = $ref('')
 let pendingStart = $ref(1)
-let syncFrame = $ref(0)
 // The two facts the menu shows: which indentation this list is at, and the number Continue would
 // give it. Read when the menu opens rather than kept in step with the document, because they are
 // only ever looked at while it is open.
@@ -410,22 +411,26 @@ const getMarkerTextMetrics = (element) => {
   }
 }
 
-const syncMarkerMetrics = () => {
+/**
+ * Reads what the marker should look like, and returns what writes it: the reads and the writes are
+ * apart so that every list item due to be measured in a frame can read before any of them writes
+ * (`scheduleMarkerMeasure` in `./utils`). Everything is read here, the computed style's family and
+ * weight too, since a computed style read later would answer for the page as it is then.
+ */
+const measureMarkerMetrics = () => {
   const wrapperElement = getWrapperElement()
   if (!wrapperElement || !listItemContext) {
-    clearMarkerMetricVars(wrapperElement)
-    return
+    return () => clearMarkerMetricVars(wrapperElement)
   }
 
   const contentElement = getContentElement()
   const sourceElement = getMarkerSourceElement(contentElement)
   if (!sourceElement) {
-    clearMarkerMetricVars(wrapperElement)
-    return
+    return () => clearMarkerMetricVars(wrapperElement)
   }
 
   const styles = window.getComputedStyle(sourceElement)
-  const { fontSize, lineHeight } = styles
+  const { fontSize, lineHeight, fontFamily, fontWeight } = styles
   const textMetrics = getMarkerTextMetrics(sourceElement)
   const markerFont = textMetrics?.font
   const parsedFontSize = markerFont?.fontSize || Number.parseFloat(fontSize)
@@ -450,38 +455,36 @@ const syncMarkerMetrics = () => {
     markerLineHeight > parsedFontSize
       ? (markerLineHeight - parsedFontSize) / 2
       : 0)
-  wrapperElement.style.setProperty(
-    '--pdoc-list-marker-font-size',
-    Number.isFinite(parsedFontSize) && parsedFontSize > 0
-      ? `${parsedFontSize}px`
-      : fontSize,
-  )
-  // The family and the weight, not only the size. Without these the number kept the editor's own
-  // default face while the text it belonged to was set in the document's: measured, a marker in
-  // PingFang SC beside text in Times New Roman. A number is part of the sentence it opens.
-  wrapperElement.style.setProperty(
-    '--pdoc-list-marker-font-family',
-    markerFont?.fontFamily || styles.fontFamily,
-  )
-  wrapperElement.style.setProperty(
-    '--pdoc-list-marker-font-weight',
-    markerFont?.fontWeight || styles.fontWeight,
-  )
-  wrapperElement.style.setProperty(
-    '--pdoc-list-marker-offset-y',
-    `${markerOffsetY}px`,
-  )
+  return () => {
+    wrapperElement.style.setProperty(
+      '--pdoc-list-marker-font-size',
+      Number.isFinite(parsedFontSize) && parsedFontSize > 0
+        ? `${parsedFontSize}px`
+        : fontSize,
+    )
+    // The family and the weight, not only the size. Without these the number kept the editor's own
+    // default face while the text it belonged to was set in the document's: measured, a marker in
+    // PingFang SC beside text in Times New Roman. A number is part of the sentence it opens.
+    wrapperElement.style.setProperty(
+      '--pdoc-list-marker-font-family',
+      markerFont?.fontFamily || fontFamily,
+    )
+    wrapperElement.style.setProperty(
+      '--pdoc-list-marker-font-weight',
+      markerFont?.fontWeight || fontWeight,
+    )
+    wrapperElement.style.setProperty(
+      '--pdoc-list-marker-offset-y',
+      `${markerOffsetY}px`,
+    )
+  }
 }
 
-const scheduleMarkerMetricsSync = () => {
-  if (syncFrame) {
-    cancelAnimationFrame(syncFrame)
-  }
+// This item's place in the queue of markers to measure.
+const markerMeasureKey = {}
 
-  syncFrame = requestAnimationFrame(() => {
-    syncFrame = 0
-    syncMarkerMetrics()
-  })
+const scheduleMarkerMetricsSync = () => {
+  scheduleMarkerMeasure(markerMeasureKey, getWrapperElement, measureMarkerMetrics)
 }
 
 const syncMetricObservation = () => {
@@ -886,9 +889,7 @@ onBeforeUnmount(() => {
   editor.value?.off?.('listItemMenuRequested', onMenuRequested)
   stopMetricObservationWatch?.()
   stopMetricSyncWatch?.()
-  if (syncFrame) {
-    cancelAnimationFrame(syncFrame)
-  }
+  cancelMarkerMeasure(markerMeasureKey)
   if (observedContentElement) {
     unobserveListItemMetricResize(observedContentElement)
   }

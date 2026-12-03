@@ -436,6 +436,85 @@ const getListItemMetricResizeObserver = () => {
   return listItemMetricResizeObserver
 }
 
+/**
+ * The list items whose markers are to be measured in the next frame, each with what finds its element
+ * and what measures it - a read that returns the write.
+ *
+ * One frame callback for all of them, rather than one each. An item reads the styles and line boxes
+ * of its first line and then writes four custom properties on its own element; one after another,
+ * every read after the item before had written made the browser work out the styles and layout of
+ * the whole document again - 95 times on opening the writer's thesis, 0.7 s with the CPU slowed four
+ * times. So they are taken in waves: every queued item no other queued item contains, all read and
+ * then all written; then the queued items inside those; and so on. An item's marker sits in the line
+ * beside its text, so its size can change how wide a list nested in the item is, and a nested item is
+ * measured, as it always was, after the item around it has written its marker. Items side by side
+ * cannot change each other's first line, so they do not wait for each other.
+ */
+const pendingMarkerMeasures = new Map()
+let markerMeasureFrame = 0
+
+// One item's read or write going wrong is reported, and the others are still measured, as they were
+// when each had a frame callback of its own.
+const isolated = (run) => {
+  try {
+    return run()
+  } catch (error) {
+    globalThis.reportError?.(error)
+    return null
+  }
+}
+
+const runMarkerMeasures = () => {
+  markerMeasureFrame = 0
+  const entries = [...pendingMarkerMeasures.values()]
+  pendingMarkerMeasures.clear()
+  const elements = new Set()
+  const placed = entries.map((entry) => {
+    const element = isolated(entry.element)
+    if (element) {
+      elements.add(element)
+    }
+    return { entry, element }
+  })
+  const waves = []
+  for (const item of placed) {
+    let depth = 0
+    for (let at = item.element?.parentElement; at; at = at.parentElement) {
+      if (elements.has(at)) {
+        depth += 1
+      }
+    }
+    if (!waves[depth]) {
+      waves[depth] = []
+    }
+    waves[depth].push(item.entry)
+  }
+  for (const wave of waves) {
+    if (!wave) {
+      continue
+    }
+    const writes = wave.map((entry) => isolated(entry.measure))
+    for (const write of writes) {
+      if (typeof write === 'function') {
+        isolated(write)
+      }
+    }
+  }
+}
+
+/** Queues an item's marker to be measured in the next frame; queued again, it moves to the end. */
+export const scheduleMarkerMeasure = (key, element, measure) => {
+  pendingMarkerMeasures.delete(key)
+  pendingMarkerMeasures.set(key, { element, measure })
+  if (!markerMeasureFrame) {
+    markerMeasureFrame = requestAnimationFrame(runMarkerMeasures)
+  }
+}
+
+export const cancelMarkerMeasure = (key) => {
+  pendingMarkerMeasures.delete(key)
+}
+
 export const observeListItemMetricResize = (element, callback) => {
   if (!element || typeof callback !== 'function') {
     return
