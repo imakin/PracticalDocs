@@ -447,6 +447,35 @@ const exitCropping = () => {
   syncCropperState(null)
 }
 
+/**
+ * Cropping left behind as the image's view goes away, without a transaction.
+ *
+ * A view is unmounted inside ProseMirror's own update of the page, while it destroys the views it
+ * could not reuse. `exitCropping` dispatches a transaction to tell the crop bubble, and a transaction
+ * dispatched from there starts a second update in the middle of the first, which rebuilds the very
+ * list of views the first is walking. The first then reads past the end of it and throws - `Cannot
+ * read properties of undefined (reading 'destroy')` - and the editor is gone. It was called on every
+ * unmount, cropping or not. An edit that has ProseMirror rebuild the figures after it did it: a
+ * chapter heading typed before them renumbers every one, and in a document with landscape pages every
+ * block carries the number of its section, which a page break added or cut changes for every block
+ * after it. A new document has no figures, so it never crashed.
+ *
+ * So nothing is dispatched here. A crop that was running is taken down and its record cleared, and the
+ * crop bubble reads that record the next time it is drawn.
+ */
+const leaveCroppingOnUnmount = () => {
+  if (!isCropping) {
+    return
+  }
+  isCropPointerActive = false
+  destroyCropper()
+  isCropping = false
+  const record = editor.value?.storage?.image?.cropper
+  if (record) {
+    record.activePos = null
+  }
+}
+
 const startCropping = async () => {
   if (isCropping || !canCropImage) {
     return
@@ -1214,7 +1243,7 @@ onBeforeUnmount(() => {
   stopOutsideHandler()
   stopCropPointerTracking()
   stopScheduledImageLayoutSync()
-  exitCropping()
+  leaveCroppingOnUnmount()
   scheduleFileDelete({
     editor,
     options,
