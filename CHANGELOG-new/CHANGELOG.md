@@ -1,3 +1,9 @@
+### Saving And Opening With The Classic Toolbar Are Tested
+
+- `Asked For In The Test Plan` (4.6): every save and open test ran with the ribbon; with the classic toolbar only Open Document... was driven.
+- `Test script`: `tests/e2e/classic-toolbar-save.cdp.mjs` chooses Classic from the Toolbar menu - the classic menu shown, the ribbon's tabs not, the save status button there - and then, by mouse and keyboard: Save in the popup with a File Name writes the document to the test's own server and the button says "Saved at"; a change makes it Unsaved and Ctrl+S writes it; Open Document... and New Document over unsaved changes ask first, Cancel keeping the changes and confirming replacing them; a reload of the blank page asks nothing and keeps the classic toolbar; the dialog's From Local File tab opens a file of the test's own; with the classic Insert menu shown, Save still writes the change; Professional brings the ribbon back.
+- `Checked`: red on copies broken on purpose: the save status button left out with the classic toolbar (2 fail, then no popup to drive), the Open dialog left out of the classic toolbar (red at the first Open Document...).
+
 ### Opening A File From This Computer Over Unsaved Changes Is Tested
 
 - `Asked For In The Test Plan` (4.6): no test opened a file from this computer while changes were unsaved, nor checked the question before it.
