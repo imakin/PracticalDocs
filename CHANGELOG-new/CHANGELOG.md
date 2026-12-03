@@ -1,3 +1,9 @@
+### A File Block Reads In English
+
+- `Found By A Sweep Of The Translations`: three words of the file block had a Chinese and a Russian translation but no English one, so the English editor showed their names: the preview button's tooltip read "file.preview", and a file block without a name or a size (as one in an older document can be) read "file.unknownName" and "file.unknownSize". English now has them, in the style of the file group's other entries: "Preview File", beside "Download File", and "Unknown Name" and "Unknown Size". `src/locales/en-US.json`.
+- `What The Writer Sees`: a PDF's file block offers Preview File on its eye button; a file block that knows neither its name nor its size says so in words. The Stamp and Signature dialogs say Unknown Size for an existing picture they cannot size.
+- `Test script`: none committed. Shown by mouse in the real UI before and after: the preview button's tooltip on a PDF put in with Insert > File, and the name, size and name tooltip of a nameless, sizeless file block in a document opened with the Open dialog.
+
 ### Page Settings Buttons Read Cancel And Confirm
 
 - `Found By The Test Track`: the Page Settings dialog (the Margins button, and Custom Size in the Size list) showed its two buttons as "base.cancel" and "base.confirm": they asked for translations no locale has, since `6af18f2`. They now use the dialog-wide words: `dialog.cancel`, which every locale has and which the app's confirm dialogs already use, and `dialog.confirm`, added beside it in English, Chinese, Italian and Russian with each file's own word for Confirm (the Tibetan file already had it). `src/components/page-options.vue`, `src/locales/*.json`.
