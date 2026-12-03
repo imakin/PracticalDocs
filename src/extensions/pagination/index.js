@@ -73,7 +73,8 @@ const yieldToBrowser = () =>
     ? globalThis.scheduler.yield()
     : new Promise((resolve) => setTimeout(resolve, 0))
 
-// Sub-pixel slack: line boxes and cm-to-px conversion both round.
+// Sub-pixel slack: line boxes and cm-to-px conversion both round. In CSS pixels: every position it is
+// compared with is measured at the zoom, so it is taken at the zoom too (`SheetLayout.tolerance`).
 const TOLERANCE = 1
 
 /**
@@ -225,6 +226,19 @@ class SheetLayout {
     // The top of each sheet in pixels from the top of the canvas, built forward and thrown away
     // whenever a boundary moves.
     this.tops = [0]
+  }
+
+  /**
+   * `TOLERANCE` at the zoom the positions compared with it were measured at.
+   *
+   * A whole screen pixel was a different allowance at every zoom - 0.83 CSS px at 120 per cent, 1.25 at
+   * 80 - and decisions turned on the difference: on a copy of the writer's thesis a list item's number
+   * ending 0.856 CSS px below the foot of its sheet fitted at 100 and 110 per cent and not at 120, so the
+   * whole item went to the next sheet and every sheet after it moved, a sheet more in all. Print, which
+   * knows no zoom, fits it, as 100 per cent does.
+   */
+  get tolerance() {
+    return TOLERANCE * this.geometry.scale
   }
 
   sectionIndexOf(sheet) {
@@ -918,7 +932,7 @@ const firstOverflowing = (lines, layout) => {
     ) {
       sheet += 1
     }
-    if (line.bottom > layout.columnBottom(sheet) + TOLERANCE) {
+    if (line.bottom > layout.columnBottom(sheet) + layout.tolerance) {
       return line
     }
   }
@@ -1055,7 +1069,7 @@ const wholeTableRow = (view, pos, line, layout, originTop) => {
     const top =
       anchorDom.getBoundingClientRect().top - originTop + (line.top - line.base)
     const sheet = layout.sheetAt(top)
-    if (top <= layout.columnTop(sheet) + TOLERANCE) {
+    if (top <= layout.columnTop(sheet) + layout.tolerance) {
       return null
     }
     const room = layout.columnBottom(sheet + 1) - layout.columnTop(sheet + 1)
@@ -1272,7 +1286,7 @@ const sheetOpenedByBreak = (view, pos, layout, originTop) => {
   }
   const top = dom.getBoundingClientRect().top - originTop
   const sheet = layout.sheetAt(top)
-  return top <= layout.columnTop(sheet) + TOLERANCE ? sheet : sheet + 1
+  return top <= layout.columnTop(sheet) + layout.tolerance ? sheet : sheet + 1
 }
 
 const buildSectionDecorations = (doc, sections) => {
@@ -1850,7 +1864,7 @@ class PaginationDriver {
             // rest of the document sitting in the margin band. Measured on a real document: the last
             // break was at position 25541 and the overflow it could not place was at 23039.
             const opened =
-              forced.top <= layout.columnTop(sheet) + TOLERANCE
+              forced.top <= layout.columnTop(sheet) + layout.tolerance
                 ? sheet
                 : sheet + 1
             layout.open(opened, forced.section)

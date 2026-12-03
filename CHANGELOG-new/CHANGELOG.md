@@ -1,3 +1,9 @@
+### A Line At The Foot Of A Page Fits The Same At Every Zoom
+
+- `Found While Measuring`: the layout lets a line end up to one pixel below the foot of a page and still count as fitting, and that pixel was a pixel of the screen: at 120 per cent zoom it is less than a pixel of the page, at 80 per cent more. On a copy of the writer's thesis a list item's number that ends 0.856 of a page pixel below the foot fitted at 100 and 110 per cent and not at 120, so the whole item went to the next page there, and every page after it moved. Print, which knows no zoom, fits it.
+- `Changed`: the pixel of slack is a pixel of the page, taken at the zoom, in every decision that uses it: whether a line overflows, whether a table row or a page break already starts a page, and which page a break opens. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: at 100 per cent nothing changes; at other zooms a line on the edge of the foot of a page fits as it does at 100 per cent.
+
 ### Zooming In No Longer Makes Every Layout Start Over
 
 - `Found While Measuring`: the layout predicts where everything below a page break goes, and checks the prediction against the next measurement. A break between two blocks moved everything from the top of the block after it, and a heading's first line, as the layout measures it, sits half a pixel above its block - exactly the most a prediction allows at 100 per cent zoom, and more than that at 105 per cent and above. There every heading that opens a page was left behind in the prediction, and the layout took back what it had decided and measured again: on a copy of the writer's thesis 39 measurements and 17 take-backs every layout, about 5 seconds, and at 105 and 110 per cent 62 of its 93 page breaks different from 100 per cent, a page more.
