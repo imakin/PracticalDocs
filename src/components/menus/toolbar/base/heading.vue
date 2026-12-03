@@ -200,7 +200,7 @@
       </t-form-item>
       <t-form-item :label="t('references.numbering.template')">
         <div class="pdoc-profile-template-field">
-          <t-textarea v-model="activeEditingProfile.template" :autosize="{ minRows: 2, maxRows: 4 }" placeholder="e.g. Figure {h1}.{number}&#10;or BAB {number}" />
+          <t-textarea v-model="activeEditingProfile.template" :autosize="{ minRows: 2, maxRows: 4 }" placeholder="e.g. Figure {h1}.{number}&#10;or Chapter {number}" />
           <span class="pdoc-profile-template-help">{{ t('references.numbering.templateHelp', TEMPLATE_HELP_TOKENS) }}</span>
         </div>
       </t-form-item>
@@ -609,7 +609,7 @@ const openCreateProfile = () => {
   editingOriginal = null
   editingHints = {}
   activeEditingProfile = {
-    name: 'Profil Baru',
+    name: 'New Profile',
     enabled: true,
     targetType: 'heading',
     level: 1,

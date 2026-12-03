@@ -968,7 +968,7 @@
       "templateHelp": "{number} is this profile's own count. {h1} to {h6} are the enclosing heading numbers, and naming one restarts the count whenever that heading changes.",
       "headingStyle": "Heading numbering style",
       "headingTemplate": "Heading prefix template",
-      "headingTemplatePlaceholder": "e.g. BAB {number} or {number}",
+      "headingTemplatePlaceholder": "e.g. Chapter {number} or {number}",
       "figureStyle": "Figure numbering style",
       "figureTemplate": "Figure label template",
       "figureTemplatePlaceholder": "e.g. Figure {h1}.{number} or Figure {number}",

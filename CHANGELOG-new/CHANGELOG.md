@@ -1,3 +1,9 @@
+### A New Profile's Name And The Template Examples In English
+
+- `Found While Fixing Save Profile`: Add Profile opened with the name "Profil Baru", and the Profiles dialog's Placement Template example read "or BAB {number}". Both are Indonesian in an English interface. The Numbering dialog's heading template example, "e.g. BAB {number} or {number}", was the same.
+- `Now`: a new profile's name starts as "New Profile", the name the editor already gives a profile saved without one. The two examples read "Chapter {number}". `src/components/menus/toolbar/base/heading.vue`, `src/locales/en-US.json`.
+- `Left Alone`: profiles already saved under "Profil Baru" keep that name. The built-in Title 1 profile keeps its template "BAB {number}", which is the writer's convention for a chapter, not a label. The other locales are unchanged.
+
 ### Save Profile Writes Only What The Writer Changed
 
 - `Found By The Test Track`, by the rewritten `profile-isolation`: the Edit Profile form filled every field a profile leaves empty, first from a block that follows the profile, then from defaults of its own for a heading or a paragraph profile, and Save Profile wrote all of them into the profile. One paragraph centred by hand, then a change to its profile's font size, and the profile was centred, and so was every other paragraph of it. A new profile took a font weight, a line height and a bottom margin nobody chose, the first time any field of it was saved.
