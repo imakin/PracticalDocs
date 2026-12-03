@@ -1,3 +1,13 @@
+### The Header And Footer Buttons Have English Words
+
+- `Found By The Test Track`: its new unit test, that every word the code asks for by name has an English word, found four more with none: the header and footer buttons ask for `page.header.show`, `page.header.hide`, `page.footer.show` and `page.footer.hide`, and no locale file has a `page.header` or `page.footer` group. No toolbar shows those two buttons today, so the writer never saw it; placed anywhere, they would have shown the names. English now has them, in the file's Title Case: "Show Header", "Hide Header", "Show Footer", "Hide Footer", beside Page Numbers in the `page` group. `src/locales/en-US.json`.
+- `What The Writer Sees`: nothing yet; the buttons are not on any toolbar.
+- `Test script`: `tests/unit/locale-keys.test.mjs` (test-track's). With capitalize-4 01 and 02 it fails on these four names only; with this patch it passes, and the unit tests pass, 306 of 306.
+
+  ```bash
+  node --test tests/unit/
+  ```
+
 ### A File Block Reads In English
 
 - `Found By A Sweep Of The Translations`: three words of the file block had a Chinese and a Russian translation but no English one, so the English editor showed their names: the preview button's tooltip read "file.preview", and a file block without a name or a size (as one in an older document can be) read "file.unknownName" and "file.unknownSize". English now has them, in the style of the file group's other entries: "Preview File", beside "Download File", and "Unknown Name" and "Unknown Size". `src/locales/en-US.json`.

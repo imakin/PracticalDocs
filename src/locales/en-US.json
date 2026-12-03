@@ -555,6 +555,14 @@
       },
       "emptyTemplateHint": "Leave the template empty to print no number on these pages. The count carries on underneath, so later pages keep their numbers."
     },
+    "header": {
+      "show": "Show Header",
+      "hide": "Hide Header"
+    },
+    "footer": {
+      "show": "Show Footer",
+      "hide": "Hide Footer"
+    },
     "margin": "Margins",
     "orientation": {
       "text": "Orientation",
