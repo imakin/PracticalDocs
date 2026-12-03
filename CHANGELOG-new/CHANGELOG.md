@@ -1,3 +1,9 @@
+### Pages Break As In Print At 80 And 90 Per Cent Zoom
+
+- `Found While Measuring`: the layout makes each line's box from the text's own box plus half the line's leading, and at any zoom but 100 per cent it took the text box at the zoom and the line height without it. At 80 per cent every line was taken to be 5.6 pixels taller than it is: on a copy of the writer's thesis 35 of its 93 page breaks came a line or two earlier than in print, and every layout measured the document 38 times instead of 4. At 110 per cent the lines came out too short, and the layout stopped at its 65th break, leaving the rest of the document running through the margins and the gaps between pages. The auto-width button's zoom is a zoom like any other.
+- `Changed`: the line height is taken at the zoom, as every other length the layout measures is. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: at 80 and 90 per cent the same pages as at 100 per cent and as in print, laid out in about a second instead of five; at 110 per cent and above no text in the margins any more (the breaks there still differ from 100 per cent until the next change); at 100 per cent nothing changes.
+
 ### The Layout Predicts Its Spacers Exactly
 
 - `Measured For The Writer`: the browser lays a page out in units of 1/64 of a pixel and drops what is left over, so a spacer the layout sets to `288.401px` is drawn 288.390625px tall. A solve predicts where the lines below each break land by adding the spacer's height, and that small loss, under every break of a batch, added up: on a copy of the writer's thesis it passed the half pixel a prediction may miss by at the 57th break of a batch of 65, and every solve took that break and the eight after it back and decided them again - the same - for two of its six layouts. The same loss let each sheet's first line start a little higher above its column's top than the sheet before, by half a pixel at the end of a long batch.

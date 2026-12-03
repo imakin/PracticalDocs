@@ -358,7 +358,7 @@ const intStyle = (element, property, fallback) => {
  * Fragments of the same line are merged: a line broken across several text nodes by marks would
  * otherwise look like several independent boxes, and the engine would break inside a line.
  */
-const collectLines = (view, originTop) => {
+const collectLines = (view, originTop, scale = 1) => {
   const merged = new Map()
   const lineHeights = new WeakMap()
   const selfPaginated = new WeakMap()
@@ -368,6 +368,15 @@ const collectLines = (view, originTop) => {
    * the engine slightly more permissive at the bottom of a column, and a line sitting within half a
    * leading of the boundary ends up on the wrong sheet. Grow each rect by the half-leading its own
    * block declares.
+   *
+   * In the space the rect is in. The rect comes from `getClientRects`, inside the zoom's
+   * `transform: scale`, and the line height from `getComputedStyle`, outside it, so at any zoom but
+   * 100 per cent the two did not add up: at 80 per cent a 28px line with a 16.8px text box got 5.6px
+   * of leading a side where 2.8 is right, every line was taken to be 5.6px taller than it is, and on a
+   * copy of the writer's thesis 35 of its 93 breaks came a line or two early, each solve taking 38
+   * layouts; at 110 per cent the lines came out too short, and the solve gave up at its 65th break,
+   * leaving the rest of the document running through the margins. The line height is taken into the
+   * measured space, as every other length the engine reads is.
    */
   const halfLeading = (block, rect) => {
     if (!block) {
@@ -379,7 +388,7 @@ const collectLines = (view, originTop) => {
         Number.parseFloat(getComputedStyle(block).lineHeight),
       )
     }
-    const lineHeight = lineHeights.get(block)
+    const lineHeight = lineHeights.get(block) * scale
     if (!Number.isFinite(lineHeight) || lineHeight <= rect.height) {
       return 0
     }
@@ -1730,7 +1739,7 @@ class PaginationDriver {
       for (let guard = 0; guard < MAX_SHEETS; guard += 1) {
         layouts += 1
         const originTop = geometry.host.getBoundingClientRect().top
-        const lines = collectLines(this.view, originTop)
+        const lines = collectLines(this.view, originTop, scale)
         const forcedAll = forcedBreaks(this.view, originTop)
 
         /**
@@ -2171,7 +2180,11 @@ class PaginationDriver {
     // the whole document to learn what is already known.
     const lines =
       measured ??
-      collectLines(this.view, geometry.host.getBoundingClientRect().top)
+      collectLines(
+        this.view,
+        geometry.host.getBoundingClientRect().top,
+        geometry.scale,
+      )
     const lastBottom = lines.length > 0 ? lines[lines.length - 1].bottom : 0
     /**
      * And every sheet a page break opened, whether or not anything after the break has text yet.
