@@ -1,3 +1,14 @@
+### A List Item's Dialogs Are Made When They Are First Opened
+
+- `Measured For The Writer`: every numbered list item carried its two dialogs - Set Numbering Value and Numbering Template - from the moment it was drawn. Each is a dialog with its inputs and its translated words, which the dialog component draws hidden once as it is made and then throws away again. On a copy of the writer's thesis, 95 list items, that was 190 dialogs nobody had opened; making them was 3970 ms of opening it with the CPU slowed four times, and 3.4 of the 4.4 s that drawing the list items, pictures and other blocks with a view of their own cost.
+- `Changed`: each dialog is made the first time its menu item is chosen. It is made closed and opened a tick later, so that it opens with the zoom it always had - the dialog puts its content in visible, inside its transition, which is what plays the zoom - and it is kept from then on. Not one dialog shared by the whole editor: each item keeps its own, as before. `src/extensions/list-item/node-view.vue`.
+- `What The Writer Sees`: the same menu, the same dialogs with the same zoom, the same numbering; the thesis opens without making 190 dialogs.
+- `Test script`: `tests/e2e/list-item-dialogs.cdp.mjs` types a numbered list and, from the second item's marker menu, opens Set Numbering Value - it opens with its zoom (the transition's `enter` classes are seen on it) - sets 5 and applies it (a list starting at 5 from there); opens Numbering Template the same way and applies `({number})` to that list; then opens Set Numbering Value a second time, which zooms again, and closes it with Cancel, changing nothing. Nothing visible changes, so it passes before the change as after: 13 of 13, and three runs of three after.
+
+  ```bash
+  npm run test:e2e:list-item-dialogs
+  ```
+
 ### The Break Marks Cost Nothing While They Are Hidden
 
 - `Measured For The Writer`: the invisible-characters plugin behind the Page tab's Line Breaks button kept a mark for the end of every paragraph and heading and for every line break, and brought them up to date after every transaction, whether the marks were shown or not - and they are hidden unless the writer turns them on. On opening a copy of the writer's thesis that was 3580 marks built one at a time and carried through every step the numbering appends: 971 ms with the CPU slowed four times.

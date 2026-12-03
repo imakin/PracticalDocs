@@ -168,7 +168,15 @@
         @change.stop="toggleTaskItemChecked"
       />
     </label>
+    <!--
+      Each dialog is made the first time it is asked for, not with the item: a document's every
+      numbered item carried both, built hidden with their inputs and words - on the writer's thesis,
+      190 dialogs nobody had opened, 1.8 s of opening it with the CPU slowed four times. Made closed
+      and opened a tick later (`openStartDialog`), it opens with the zoom it always had, and it is
+      kept once made.
+    -->
     <modal
+      v-if="startDialogMade"
       :visible="startDialogVisible"
       width="360px"
       :header="t('list.ordered.changeStart')"
@@ -191,6 +199,7 @@
       </div>
     </modal>
     <modal
+      v-if="templateDialogMade"
       :visible="templateDialogVisible"
       width="420px"
       :header="t('list.ordered.markerTemplate')"
@@ -255,6 +264,8 @@ let wrapperRef = $ref(null)
 let markerMenuVisible = $ref(false)
 let startDialogVisible = $ref(false)
 let templateDialogVisible = $ref(false)
+let startDialogMade = $ref(false)
+let templateDialogMade = $ref(false)
 // The hint names the placeholders a marker template takes, and vue-i18n reads braces in a message as
 // its own placeholders: with no value for them, {number} and {parent} came out empty. Each is given
 // itself.
@@ -660,9 +671,15 @@ const handleMarkerMenuVisibleChange = (visible) => {
   markerMenuVisible = visible
 }
 
-const openStartDialog = () => {
+// The first time, the dialog is made closed and opened on the next tick: its content is put in
+// visible, inside its transition, which is what plays its zoom.
+const openStartDialog = async () => {
   pendingStart = currentNumber
   closeMarkerMenu()
+  if (!startDialogMade) {
+    startDialogMade = true
+    await nextTick()
+  }
   startDialogVisible = true
 }
 
@@ -677,12 +694,16 @@ const closeStartDialog = () => {
  * Written straight onto the list rather than through a start-value command, because it changes what
  * a marker says and nothing about where the count begins.
  */
-const openTemplateDialog = () => {
+const openTemplateDialog = async () => {
   pendingTemplate =
     typeof orderedContext?.orderedListNode?.attrs?.template === 'string'
       ? orderedContext.orderedListNode.attrs.template
       : DEFAULT_MARKER_TEMPLATE
   closeMarkerMenu()
+  if (!templateDialogMade) {
+    templateDialogMade = true
+    await nextTick()
+  }
   templateDialogVisible = true
 }
 
