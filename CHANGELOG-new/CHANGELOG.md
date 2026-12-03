@@ -1,3 +1,9 @@
+### Escape Leaves A Crop
+
+- `Found By The Test Track`: during a crop, Escape did nothing. Only Apply Crop, a double-click on the box or a click outside the picture ended it.
+- `What The Writer Sees`: Escape ends the crop and drops the box, so the picture stays as it was before Crop Image, as Escape leaves things everywhere else. The key is heard wherever the last click left the keyboard, on the bubble's button or in the page. `src/extensions/image/node-view.vue`.
+- `Checked`: by mouse, on a 320x200 picture shown at 553x345, with the box's corner dragged in by 80x50. Before the fix, after Escape the crop was still running and the button still read Apply Crop. After it, the crop ends, the button reads Crop Image, and the picture keeps its id, source and size. The test track is adding the case to `image-crop`.
+
 ### Apply Crop Applies The Crop
 
 - `Found By The Test Track`: while a crop was running, the picture's bubble offered Apply Crop, but the button sent the same toggle as Crop Image, and the picture's view answered a toggle during a crop by leaving it. The box the writer had drawn was dropped and the picture stayed as it was. Only a double-click on the box applied it. `src/extensions/image/node-view.vue`.

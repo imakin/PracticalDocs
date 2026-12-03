@@ -476,6 +476,27 @@ const leaveCroppingOnUnmount = () => {
   }
 }
 
+/**
+ * Escape leaves a crop and drops the box, so the picture stays as it was before Crop Image - what
+ * Escape means everywhere else. It is listened for on the whole page while a crop runs, because the
+ * keyboard's focus is wherever the last click left it: the bubble's button, or the page.
+ */
+const leaveCropOnEscape = (event) => {
+  if (event.key !== 'Escape' || !isCropping) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  exitCropping()
+}
+const setCropEscapeListening = (enabled) => {
+  document[enabled ? 'addEventListener' : 'removeEventListener'](
+    'keydown',
+    leaveCropOnEscape,
+    true,
+  )
+}
+
 const startCropping = async () => {
   if (isCropping || !canCropImage) {
     return
@@ -1154,6 +1175,13 @@ watch(
 )
 
 watch(
+  () => isCropping,
+  (cropping) => {
+    setCropEscapeListening(cropping)
+  },
+)
+
+watch(
   () => canCropImage,
   async (enabled) => {
     if (!enabled && isCropping) {
@@ -1245,6 +1273,7 @@ onBeforeUnmount(() => {
     dragPreviewFrameId = 0
   }
   setCropTransactionListening(false)
+  setCropEscapeListening(false)
   stopOutsideHandler()
   stopCropPointerTracking()
   stopScheduledImageLayoutSync()
