@@ -7,7 +7,8 @@
  * in a list fills only the field above it. The Save button and Ctrl+S both reach both servers, and the
  * toast names the two by host name, without the path. When
  * the second server cannot be reached the save is reported as an error, naming it, and the first
- * server still has the document.
+ * server still has the document; the status button still says Unsaved, and the popup's time of the
+ * last save stays where it was.
  *
  * Driven by the mouse and the keyboard. What landed on each server is read from the server's own
  * API, which is what a writer opening it later would get. Both servers must be the test's own, never
@@ -302,10 +303,11 @@ const outcome = async () => {
   }
   return ''
 }
-// How long ago the status button says the last successful save was, in seconds. A failed save does not
-// move it, so it can only grow across one.
+// How long ago the last successful save was, in seconds, from the open popup's "Saved at:" row. A
+// failed save does not move it, so it can only grow across one. Not from the status button: from the
+// first change until the next save that says Unsaved, and gives no time.
 const savedAgo = async () => {
-  const text = (await evaluate(`(${STATUS})?.textContent.trim()`)) || ''
+  const text = (await evaluate(`[...document.querySelectorAll('.pdoc-document-status-container')].find((el) => el.offsetParent)?.children[1]?.textContent.trim()`)) || ''
   if (/now/i.test(text)) return 0
   const m = text.match(/(\d+)\s+(second|minute|hour)/i)
   if (!m) return null
@@ -393,17 +395,26 @@ console.log('\nCase F: a second server that cannot be reached is an error, and t
 
 await openPopup()
 await replaceField(SECOND, DEAD)
+const agoBeforeF = await savedAgo()
 await closePopup()
 await typeIntoDocument('third marker charlie')
 await sleep(3000)
-const agoBeforeF = await savedAgo()
 const savedF = await saveByKeys()
 check('the save is reported as failed on the second server', /second server/i.test(savedF) && /first server only/i.test(savedF), savedF)
 check('server A still has the change', (await stored(STORAGE_A, DOC))?.includes('third marker charlie'))
 check('server B does not', !(await stored(STORAGE_B, DOC))?.includes('third marker charlie'))
+const statusF = await evaluate(`(${STATUS})?.textContent.trim()`)
+check('the status button still says Unsaved', /^Unsaved/.test(statusF || ''), JSON.stringify(statusF))
+await openPopup()
 const agoAfterF = await savedAgo()
+const rowF = await evaluate(`[...document.querySelectorAll('.pdoc-document-status-container')].find((el) => el.offsetParent)?.children[1]?.textContent.trim()`)
+// Closed by the status button that opened it: here a click at the spot `closePopup` uses left it
+// open, and the next case's click on the button closed it and found no fields.
+await clickElement('the save status button', STATUS)
+for (let i = 0; i < 30 && (await evaluate(`!!(${SECOND})`)); i += 1) await sleep(200)
+check('the popup closed', !(await evaluate(`!!(${SECOND})`)))
 check('the last save time does not move to now', agoBeforeF !== null && agoAfterF !== null && agoAfterF >= agoBeforeF && agoAfterF > 0,
-  `${agoBeforeF}s before, ${agoAfterF}s after: ${await evaluate(`(${STATUS})?.textContent.trim()`)}`)
+  `${agoBeforeF}s before, ${agoAfterF}s after: ${JSON.stringify(rowF)}`)
 
 // ---------------------------------------------------------------------------------------------
 console.log('\nCase G: with the second field emptied, a save goes to the first server alone')

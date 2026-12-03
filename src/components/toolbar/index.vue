@@ -61,8 +61,12 @@
               :class="{ offline: !online }"
             ></span>
             <span class="pdoc-status-saved button-text">
+              <!--
+                "Saved at ..." only while nothing has changed since: from the first change until
+                the next save it says "Unsaved", although the time of the last save is known.
+              -->
               <span
-                v-if="savedAt"
+                v-if="savedAt && !unsavedChanges"
                 v-text="t('save.savedAtText', { time: timeAgo(savedAt) })"
               ></span>
               <span v-else class="unsaved" v-text="t('save.unsaved')"></span>
@@ -229,6 +233,7 @@ const container = inject('container')
 const toolbarActive = inject('toolbarActive')
 const editor = inject('editor')
 const savedAt = inject('savedAt')
+const unsavedChanges = inject('unsavedChanges')
 const documentChecksum = inject('documentChecksum')
 // As many as a short git hash and one more: enough to tell a writer's documents apart at a glance.
 const CHECKSUM_DIGITS = 8

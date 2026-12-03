@@ -1,3 +1,13 @@
+### The Save Status Says Unsaved Until The Next Save
+
+- `Found By perf-layout`: the save status button shows "Saved at ..." or "Unsaved", and then the front of the checksum of `document.html`. It said "Unsaved" only before the first save: its words followed the time of the last save, and nothing took that away when the document changed. So after one save it went on saying "Saved at ..." through every change, and a writer had no hint that their work was not written, for the five minutes until autosave wrote it. It now says "Unsaved" from the first change after a save or an open - typing, or a page setting such as Orientation - until a save succeeds or a document is opened. A save that fails leaves it at "Unsaved". `src/components/index.vue`, `src/components/toolbar/index.vue`.
+- `What The Writer Sees`: "Saved at 12 seconds ago" right after a save; "Unsaved" from the first key pressed after it; "Saved at ..." again after Ctrl+S, Save or autosave. The checksum digits are as before: after a change they still show the file on disk, and the next save shows the new file's. The popup's "Saved at:" row still gives the time of the last save.
+- `Test script`: `tests/e2e/save-status-unsaved.cdp.mjs`, driven by the mouse and the keyboard against the test's own storage server: a new document, a first save with File Name and Save, a sentence typed, Ctrl+S, Page > Orientation > Landscape and Save, a sentence typed and the document opened again with Open Document.... Before the fix 22 of its 26 checks pass, the four failing where the button still says "Saved at" after a change; after, all 26, three runs. `second-server-save` read the time of the last save from the button after a change, and now reads it from the popup's row; it also checks that a save the second server fails leaves the button at "Unsaved", 25 of 25, three runs.
+
+  ```bash
+  npm run test:e2e:save-status-unsaved
+  ```
+
 ### Every Word The Code Asks For Has An English Word
 
 - `Found By The Test Track`, checking capitalize-4: three fixes in a day were the same fault, a word asked for by a name the English file does not have, so the page showed the name ("base.cancel", "file.limitSize", "file.preview"). Each was found by chance.

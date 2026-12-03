@@ -140,6 +140,12 @@ const defaultOptions = inject('defaultOptions', {})
 const options = ref(getOptions(props, defaultOptions))
 const editor = ref(null)
 const savedAt = ref(null)
+// Whether the document has changed since it was last saved or opened: set by the first change,
+// cleared only by a save that succeeded or by opening a document. The status button says "Unsaved"
+// while it is set. `savedAt` cannot tell it, as it is the time of the last save, and neither can
+// `contentUpdated`, which autosave clears before it saves, so that it is false during a save and
+// after one that failed.
+const unsavedChanges = ref(false)
 // The sha256 of the `document.html` this editor last read or wrote on the server, or null for a
 // document that has no such file: a new one never saved, or one opened from a file on this computer.
 // The toolbar shows a piece of it, asked for by the writer so it is plain which document is open.
@@ -179,6 +185,7 @@ provide('container', container)
 provide('options', options)
 provide('editor', editor)
 provide('savedAt', savedAt)
+provide('unsavedChanges', unsavedChanges)
 provide('documentChecksum', documentChecksum)
 provide('page', page)
 provide('blockMenu', blockMenu)
@@ -391,6 +398,7 @@ watch(
   () => {
     if (!applyingDocumentFile) {
       contentUpdated = true
+      unsavedChanges.value = true
     }
   },
   { deep: true },
@@ -409,6 +417,7 @@ watch(
     editor.value.on('update', ({ editor }) => {
       emits('changed', { editor })
       contentUpdated = true
+      unsavedChanges.value = true
     })
     editor.value.on('selectionUpdate', ({ editor }) => {
       emits('changed:selection', { editor })
@@ -1258,6 +1267,7 @@ const saveContent = async (showMessage = true) => {
     }
     emits('saved')
     contentUpdated = false
+    unsavedChanges.value = false
     if (saveBack.showMessage) {
       useMessage('success', {
         attach: container,
@@ -1435,6 +1445,7 @@ const applyDocumentSnapshot = async (snapshot) => {
     resetDocumentHistory()
     $document.value.content = editor.value.getHTML()
     contentUpdated = false
+    unsavedChanges.value = false
     savedAt.value = Date.parse(snapshot.savedAt)
   } finally {
     applyingDocumentFile = false
@@ -1470,6 +1481,7 @@ const saveDocumentFile = async ({ skipBlobWarning = false } = {}) => {
     )
     $document.value.content = editor.value.getHTML()
     contentUpdated = false
+    unsavedChanges.value = false
     savedAt.value = Date.parse(snapshot.savedAt)
     emits('saved')
     showDocumentFileMessage('success', t('documentFile.saveSuccess'))
