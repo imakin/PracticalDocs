@@ -1,3 +1,14 @@
+### Save Profile Writes Only What The Writer Changed
+
+- `Found By The Test Track`, by the rewritten `profile-isolation`: the Edit Profile form filled every field a profile leaves empty, first from a block that follows the profile, then from defaults of its own for a heading or a paragraph profile, and Save Profile wrote all of them into the profile. One paragraph centred by hand, then a change to its profile's font size, and the profile was centred, and so was every other paragraph of it. A new profile took a font weight, a line height and a bottom margin nobody chose, the first time any field of it was saved.
+- `Now`: the form holds the profile's own values and nothing else, and Save Profile writes only the fields the writer changed in it. A field left as it opened keeps the profile's own value, or stays empty. A field the writer empties is written empty. Add Profile is unchanged: a new profile holds what its form set. `src/components/menus/toolbar/base/heading.vue`.
+- `What The Writer Sees`: a field the profile leaves empty is empty in the form. When a block of the profile has formatting of its own for it, the empty field's placeholder says so, for example "Not set; a block shows Center", and choosing a value makes it the profile's. The form no longer shows the old defaults, such as 14pt and centred for a new chapter heading profile: they were not what its blocks show, and saving wrote them.
+- `Test script`: `tests/e2e/profile-isolation.cdp.mjs`, rewritten by the test track to work through the Profiles dialog. Before the fix 18 of its 20 checks pass; the two that fail are the profile taking the hand-made centring and the profile's other paragraph centred with it. After the fix, all 20, three runs.
+
+  ```bash
+  npm run test:e2e:profile-isolation
+  ```
+
 ### pagination-geometry Measures A Formula By Its Own Box
 
 - `Found With perf-layout 31`: after the bottom margin is set to 6cm, the thesis's sheet 61 starts with a paragraph whose inline formula has a superscript prime. The line and the formula start half a pixel inside the column; the prime's glyph rises 2px above its own formula, as KaTeX raises a superscript and a glyph's box reaches the font's whole ascent. That is ink, and print shows it the same way. The test read the glyphs inside formulas and counted it as a line in the margin.

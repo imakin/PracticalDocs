@@ -205,22 +205,22 @@
         </div>
       </t-form-item>
       <t-form-item label="Font Family">
-        <t-select v-model="activeEditingProfile.fontFamily" :options="fontFamilyOptions" filterable creatable clearable placeholder="e.g. Times New Roman or Arial" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.fontFamily" :options="fontFamilyOptions" filterable creatable clearable :placeholder="hintFor('fontFamily', 'e.g. Times New Roman or Arial')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Font Size">
-        <t-select v-model="activeEditingProfile.fontSize" :options="fontSizeOptions" filterable creatable clearable placeholder="e.g. 12pt or 16px" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.fontSize" :options="fontSizeOptions" filterable creatable clearable :placeholder="hintFor('fontSize', 'e.g. 12pt or 16px')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Font Weight">
-        <t-select v-model="activeEditingProfile.fontWeight" :options="fontWeightOptions" filterable creatable clearable placeholder="e.g. normal or bold or 600" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.fontWeight" :options="fontWeightOptions" filterable creatable clearable :placeholder="hintFor('fontWeight', 'e.g. normal or bold or 600')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Line Height">
-        <t-select v-model="activeEditingProfile.lineHeight" :options="lineHeightOptions" filterable creatable clearable placeholder="e.g. 1.5 or 1.25" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.lineHeight" :options="lineHeightOptions" filterable creatable clearable :placeholder="hintFor('lineHeight', 'e.g. 1.5 or 1.25')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Top Margin">
-        <t-select v-model="activeEditingProfile.marginTop" :options="marginOptions" filterable creatable clearable placeholder="e.g. 8px or 1em" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.marginTop" :options="marginOptions" filterable creatable clearable :placeholder="hintFor('marginTop', 'e.g. 8px or 1em')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Bottom Margin">
-        <t-select v-model="activeEditingProfile.marginBottom" :options="marginOptions" filterable creatable clearable placeholder="e.g. 8px or 12px" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.marginBottom" :options="marginOptions" filterable creatable clearable :placeholder="hintFor('marginBottom', 'e.g. 8px or 12px')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="First Line Indent (Level)">
         <!--
@@ -228,10 +228,10 @@
           convenience, and a length can be typed instead. A dropdown alone made every indent a
           multiple of 2em, which is a decision the profile has no business making for the writer.
         -->
-        <t-select v-model="activeEditingProfile.indent" :options="indentOptions" filterable creatable clearable placeholder="A level, or a length such as 2em, 4px, 1.5cm" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.indent" :options="indentOptions" filterable creatable clearable :placeholder="hintFor('indent', 'A level, or a length such as 2em, 4px, 1.5cm')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item label="Text Align">
-        <t-select v-model="activeEditingProfile.textAlign" :options="textAlignOptions" clearable placeholder="Left / Center / Right / Justify" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
+        <t-select v-model="activeEditingProfile.textAlign" :options="textAlignOptions" clearable :placeholder="hintFor('textAlign', 'Left / Center / Right / Justify')" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
     </t-form>
   </modal>
@@ -529,51 +529,85 @@ const applyProfile = (id) => {
   profileModalVisible = false
 }
 
+// The style fields a profile may leave empty. An empty field sets nothing, and a block of the profile
+// shows its own formatting or the page's for it.
+const HINTED_FIELDS = {
+  fontFamily: () => fontFamilyOptions.value,
+  fontSize: () => fontSizeOptions,
+  fontWeight: () => fontWeightOptions,
+  lineHeight: () => lineHeightOptions,
+  marginTop: () => marginOptions,
+  marginBottom: () => marginOptions,
+  indent: () => indentOptions,
+  textAlign: () => textAlignOptions,
+}
+const isEmptyValue = (value) => value === undefined || value === null || value === ''
+
+// The profile as it was when its form opened, and what its blocks show for the fields it leaves empty.
+let editingOriginal = null
+let editingHints = $ref({})
+
+// An empty field's placeholder says what a block of the profile shows for it, and that the profile
+// does not set it. The field itself stays empty, so Save Profile does not take it for a choice.
+const hintFor = (field, example) => {
+  const value = editingHints[field]
+  if (isEmptyValue(value) || !isEmptyValue(activeEditingProfile?.[field])) return example
+  const label = HINTED_FIELDS[field]?.().find((option) => option.value === value)?.label ?? value
+  return `Not set; a block shows ${label}`
+}
+
 const editProfile = (profile) => {
-  const mergedProfile = { ...profile }
-  if (editor.value) {
-    // Any field the profile leaves empty is filled from a block that actually follows it, so the
-    // dialog opens showing what the user sees on screen. Matching by node type as well meant the
-    // form was seeded from the first block of that type anywhere in the document, and saving then
-    // wrote that stranger's font and alignment into the profile.
-    editor.value.state.doc.descendants((node) => {
-      const isMatch = node.attrs?.numberingProfileId === profile.id
-      if (isMatch) {
-        if (!mergedProfile.fontFamily && node.attrs.fontFamily) mergedProfile.fontFamily = node.attrs.fontFamily
-        if (!mergedProfile.fontSize && node.attrs.fontSize) mergedProfile.fontSize = node.attrs.fontSize
-        if (!mergedProfile.fontWeight && node.attrs.fontWeight) mergedProfile.fontWeight = node.attrs.fontWeight
-        if (!mergedProfile.lineHeight && node.attrs.lineHeight) mergedProfile.lineHeight = node.attrs.lineHeight
-        if (!mergedProfile.marginTop && node.attrs.margin?.top) mergedProfile.marginTop = node.attrs.margin.top
-        if (!mergedProfile.marginBottom && node.attrs.margin?.bottom) mergedProfile.marginBottom = node.attrs.margin.bottom
-        if (mergedProfile.indent === undefined && node.attrs.indent !== undefined) mergedProfile.indent = node.attrs.indent
-        if (!mergedProfile.textAlign && node.attrs.textAlign) mergedProfile.textAlign = node.attrs.textAlign
-        return false
-      }
-    })
+  // The form holds the profile's own values and nothing else. It used to fill every field the profile
+  // left empty from a block that follows it, and from defaults of its own, and Save Profile wrote all
+  // of them into the profile: one paragraph centred by hand made the profile centred, and with it
+  // every other paragraph of the profile, the first time any field of it was changed. What a block
+  // shows is now only the empty field's placeholder.
+  const own = { ...profile }
+  for (const field of Object.keys(HINTED_FIELDS)) {
+    if (isEmptyValue(own[field])) delete own[field]
   }
-
-  // Fallback defaults if still missing
-  if (mergedProfile.targetType === 'heading') {
-    if (!mergedProfile.fontSize) mergedProfile.fontSize = mergedProfile.level === 1 ? '14pt' : '12pt'
-    if (!mergedProfile.fontWeight) mergedProfile.fontWeight = 'bold'
-    if (!mergedProfile.lineHeight) mergedProfile.lineHeight = '1.5'
-    if (!mergedProfile.marginBottom) mergedProfile.marginBottom = mergedProfile.level === 1 ? '4em' : '0.25em'
-    if (mergedProfile.indent === undefined) mergedProfile.indent = 0
-    if (!mergedProfile.textAlign) mergedProfile.textAlign = mergedProfile.level === 1 ? 'center' : 'left'
-  } else if (mergedProfile.targetType === 'paragraph') {
-    if (!mergedProfile.fontSize) mergedProfile.fontSize = '12pt'
-    if (!mergedProfile.fontWeight) mergedProfile.fontWeight = 'normal'
-    if (!mergedProfile.lineHeight) mergedProfile.lineHeight = '1.5'
-    if (!mergedProfile.marginBottom) mergedProfile.marginBottom = '0.25em'
-    if (mergedProfile.indent === undefined) mergedProfile.indent = 1
-    if (!mergedProfile.textAlign) mergedProfile.textAlign = 'justify'
-  }
-
-  activeEditingProfile = mergedProfile
+  const hints = {}
+  editor.value?.state.doc.descendants((node) => {
+    if (node.attrs?.numberingProfileId !== profile.id) return
+    const shown = {
+      fontFamily: node.attrs.fontFamily,
+      fontSize: node.attrs.fontSize,
+      fontWeight: node.attrs.fontWeight,
+      lineHeight: node.attrs.lineHeight,
+      marginTop: node.attrs.margin?.top,
+      marginBottom: node.attrs.margin?.bottom,
+      indent: node.attrs.indent,
+      textAlign: node.attrs.textAlign,
+    }
+    for (const [field, value] of Object.entries(shown)) {
+      if (isEmptyValue(hints[field]) && !isEmptyValue(value)) hints[field] = value
+    }
+    return false
+  })
+  editingOriginal = { ...profile }
+  editingHints = hints
+  activeEditingProfile = own
   editModalVisible = true
 }
 
+// The fields the writer changed in the form, and only those: a field left as it opened keeps the
+// profile's own value, or stays empty. A field the writer emptied is written empty.
+const changedFields = () => {
+  const changed = {}
+  const keys = new Set([...Object.keys(activeEditingProfile), ...Object.keys(editingOriginal || {})])
+  for (const key of keys) {
+    if (key === 'id') continue
+    const now = activeEditingProfile[key]
+    const was = editingOriginal?.[key]
+    if (now === was || (isEmptyValue(now) && isEmptyValue(was))) continue
+    changed[key] = now
+  }
+  return changed
+}
+
 const openCreateProfile = () => {
+  editingOriginal = null
+  editingHints = {}
   activeEditingProfile = {
     name: 'Profil Baru',
     enabled: true,
@@ -594,10 +628,7 @@ const saveEditingProfile = () => {
     ensureFontFamilyLoaded(activeEditingProfile.fontFamily)
   }
   if (activeEditingProfile.id) {
-    editor.value?.commands.updateNumberingProfile(
-      activeEditingProfile.id,
-      activeEditingProfile,
-    )
+    editor.value?.commands.updateNumberingProfile(activeEditingProfile.id, changedFields())
   } else {
     editor.value?.commands.addNumberingProfile(activeEditingProfile)
   }
