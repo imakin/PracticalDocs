@@ -157,7 +157,8 @@
     "test:e2e:edit-before-figures": "node tests/e2e/edit-before-figures.cdp.mjs",
     "test:e2e:image-crop": "node tests/e2e/image-crop.cdp.mjs",
     "test:e2e:break-marks": "node tests/e2e/break-marks.cdp.mjs",
-    "test:e2e:list-item-dialogs": "node tests/e2e/list-item-dialogs.cdp.mjs"
+    "test:e2e:list-item-dialogs": "node tests/e2e/list-item-dialogs.cdp.mjs",
+    "test:e2e:load-during-save": "node tests/e2e/load-during-save.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

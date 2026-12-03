@@ -174,3 +174,89 @@ withDataDir('the list holds every document folder, newest save first, and nothin
   const list = await listDocuments(data)
   assert.deepEqual(list.map((d) => [d.id, d.title]), [['baru', 'Baru'], ['lama', 'Lama']])
 })
+
+// A document several times the 512 KiB `fs.writeFile` writes at a time, so that a save of it takes many
+// writes, and something read while it is saved can land between two of them.
+const { formatHtml } = await import('../../storage-server/format-html.js')
+const bigHtml = (word) =>
+  `<div class="pdoc-document">${Array.from({ length: 12000 }, (_, i) => `<p>${word} ${i}: ${'kalimat panjang tentang penelitian ini '.repeat(8)}</p>`).join('')}</div>`
+const OLD = bigHtml('lama')
+const NEW = bigHtml('baru')
+
+withDataDir('a load during a save gets the document as it was or as it is saved, whole', async (data) => {
+  await writeDocument(data, 'tesis', payload({ html: OLD }), [])
+  const whole = new Set([formatHtml(OLD), formatHtml(NEW)])
+  // Saved again and again, and loaded all the while: a load may come before a save or after it, but it
+  // must never come in the middle of one.
+  const seen = { loads: 0, partial: 0, lengths: new Set() }
+  for (let round = 0; round < 6; round += 1) {
+    let saving = true
+    const save = writeDocument(data, 'tesis', payload({ html: round % 2 ? OLD : NEW }), []).finally(() => {
+      saving = false
+    })
+    while (saving) {
+      const { document } = await readDocumentFolder(data, 'tesis')
+      seen.loads += 1
+      if (!whole.has(document.html)) {
+        seen.partial += 1
+        seen.lengths.add(document.html.length)
+      }
+    }
+    await save
+  }
+  assert.ok(seen.loads > 0, 'loads were made during the saves')
+  assert.equal(seen.partial, 0, `${seen.partial} of ${seen.loads} loads were neither document: ${[...seen.lengths].slice(0, 4).join(', ')} characters`)
+})
+
+withDataDir('document.html read straight from the folder during a save is the old file or the new one, whole', async (data) => {
+  await writeDocument(data, 'tesis', payload({ html: OLD }), [])
+  const file = path.join(data, 'tesis', 'document.html')
+  const whole = new Set([formatHtml(OLD), formatHtml(NEW)])
+  // As a person or another program would read it: not through the server, so nothing waits.
+  const seen = { reads: 0, partial: 0 }
+  for (let round = 0; round < 6; round += 1) {
+    let saving = true
+    const save = writeDocument(data, 'tesis', payload({ html: round % 2 ? OLD : NEW }), []).finally(() => {
+      saving = false
+    })
+    while (saving) {
+      const html = await fs.readFile(file, 'utf8')
+      seen.reads += 1
+      if (!whole.has(html)) seen.partial += 1
+    }
+    await save
+  }
+  assert.ok(seen.reads > 0, 'the file was read during the saves')
+  assert.equal(seen.partial, 0, `${seen.partial} of ${seen.reads} reads were neither file`)
+})
+
+withDataDir('two saves of one document at once leave the files of one of them, and checksums that match them', async (data) => {
+  await writeDocument(data, 'tesis', payload({ html: OLD }), [asset('gambar1.png', PNG_A)])
+  await Promise.all([
+    writeDocument(data, 'tesis', payload({ html: NEW, savedAt: '2026-12-02T01:00:00.000Z' }), [asset('gambar1.png', PNG_B)]),
+    writeDocument(data, 'tesis', payload({ html: OLD, savedAt: '2026-12-02T02:00:00.000Z' }), [asset('gambar2.png', PNG_A)]),
+  ])
+  const folder = path.join(data, 'tesis')
+  const html = await fs.readFile(path.join(folder, 'document.html'), 'utf8')
+  const settings = JSON.parse(await fs.readFile(path.join(folder, 'settings.json'), 'utf8'))
+  // In the order they were asked for: the second save's files, all of them.
+  assert.equal(html, formatHtml(OLD))
+  assert.equal(settings.savedAt, '2026-12-02T02:00:00.000Z')
+  assert.deepEqual(settings.assets.map((a) => a.name), ['gambar2.png'])
+  assert.deepEqual(await fs.readdir(path.join(folder, 'assets')), ['gambar2.png'])
+  for (const { hash, file } of await checksumLines(folder)) {
+    assert.equal(hash, sha(await fs.readFile(path.join(folder, file))), file)
+  }
+})
+
+withDataDir('a save leaves no file of its own behind, and removes one a stopped save left', async (data) => {
+  await writeDocument(data, 'tesis', payload(), [asset('gambar1.png', PNG_A)])
+  const folder = path.join(data, 'tesis')
+  // What a server stopped in the middle of writing leaves: a file beside the one it was replacing.
+  await fs.writeFile(path.join(folder, '.document.html.writing-0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e'), 'setengah')
+  await fs.writeFile(path.join(folder, 'assets', '.gambar1.png.writing-0f1e2d3c-4b5a-4968-8778-695a4b3c2d1f'), 'setengah')
+  await writeDocument(data, 'tesis', payload(), [asset('gambar1.png', PNG_A)])
+  assert.deepEqual((await fs.readdir(folder)).sort(), ['assets', 'checksums.txt', 'document.html', 'settings.json'])
+  assert.deepEqual(await fs.readdir(path.join(folder, 'assets')), ['gambar1.png'])
+  assert.deepEqual((await checksumLines(folder)).map((l) => l.file), ['assets/gambar1.png', 'document.html', 'settings.json'])
+})
