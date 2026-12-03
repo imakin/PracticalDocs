@@ -1,3 +1,11 @@
+### Cropping A Picture Is Tested By Mouse
+
+- `Test script`: `tests/e2e/image-crop.cdp.mjs` makes and inserts a picture of its own, then crops it by mouse: Crop Image, Apply Crop with the box untouched and after a drag, Escape, Ctrl+Z, a click outside, a double-click on the box, and a 1600x1000 picture drawn smaller. It checks that Apply Crop applies, that Escape leaves the picture as it was, that one click after Ctrl+Z brings the bubble, and that every crop matches the box on the page to half a pixel while keeping the source's pixels. Before the image fixes above 31 of its 36 checks failed; with them all 36 pass. It saves nothing.
+
+  ```bash
+  npm run test:e2e:image-crop
+  ```
+
 ### A Cropped Picture Is The Size Of Its Box
 
 - `Found By The Test Track`: a cropped picture came out up to two pixels shorter than the box drawn on it: 473x295 drawn, 473x293 applied. The crop was saved at the picture's own resolution, and the cropper cut the height it worked out to whole pixels (170.88 to 170). The picture is drawn with the proportions of its pixels, so the lost fraction showed as two pixels on screen. `src/utils/image-cropper.js`.

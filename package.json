@@ -154,7 +154,8 @@
     "test:e2e:search-replace": "node tests/e2e/search-replace.cdp.mjs",
     "test:e2e:undo-redo": "node tests/e2e/undo-redo.cdp.mjs",
     "test:e2e:toolbar-popups-close": "node tests/e2e/toolbar-popups-close.cdp.mjs",
-    "test:e2e:edit-before-figures": "node tests/e2e/edit-before-figures.cdp.mjs"
+    "test:e2e:edit-before-figures": "node tests/e2e/edit-before-figures.cdp.mjs",
+    "test:e2e:image-crop": "node tests/e2e/image-crop.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
