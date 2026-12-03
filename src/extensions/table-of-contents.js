@@ -1,6 +1,9 @@
 import { Plugin } from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
 import {
+  getHeadlineLevel,
+  getHierarchicalIndexes,
+  getLinearIndexes,
   TableOfContents as UpstreamTableOfContents,
   TableOfContentsPlugin,
 } from '@tiptap/extension-table-of-contents'
@@ -32,6 +35,14 @@ import {
  *   unchanged and at once, exactly as before.
  * - The ids are given out by the upstream plugin, unchanged, after a transaction of the third kind.
  *   The first two cannot leave a heading without an id or with a duplicate one.
+ *
+ * **A rebuild is linear.** When the store is rebuilt - on opening a document, and after a change of
+ * the third kind - it is built as the upstream code builds it, with the same entries, read from the
+ * same DOM, but each heading's level and number are worked out from the latest entry at each level
+ * instead of by copying and searching the whole list built so far for every heading, and each
+ * heading's DOM node is asked for once. On the writer's thesis, 1296 headings, that was about 0.3 s
+ * of every rebuild with the CPU slowed four times. Most of the rest, on opening, is the first layout
+ * of the new document, which reading the headings' `offsetTop` forces and the page needs anyway.
  *
  * **Scrolling rebuilds nothing.** The upstream extension also rebuilt the store on every scroll event
  * of the page: it walked every heading's DOM node again to work out which ones the page had scrolled
@@ -132,6 +143,159 @@ export const wordsInOneHeading = (transaction, test) => {
   return { pos, node }
 }
 
+/**
+ * The level and number upstream's `getHeadlineLevel` and `getHierarchicalIndexes` (or
+ * `getLinearIndexes`) give each entry in turn, answered from the latest entry at each level rather
+ * than by searching every entry before it. The two upstream rules each look for the latest entry
+ * before this one whose level (or original level) is at most some value; keeping the latest entry of
+ * each value, and comparing the values exactly as the rules do, finds the same entry.
+ *
+ * `null` for rules other than these, which are then left to the upstream code.
+ */
+export const headingNumbering = ({ getLevel, getIndex } = {}) => {
+  const hierarchical = getIndex === getHierarchicalIndexes
+  const linear = getIndex === undefined || getIndex === getLinearIndexes
+  if ((getLevel !== undefined && getLevel !== getHeadlineLevel) || (!hierarchical && !linear)) {
+    return null
+  }
+  const latestByOriginalLevel = new Map()
+  const latestByLevel = new Map()
+  let previous = null
+  let count = 0
+  // The latest of the entries kept in `latest` whose key passes `test`.
+  const latestWhere = (latest, test) => {
+    let found = null
+    for (const [key, entry] of latest) {
+      if (test(key) && (found === null || entry.at > found.at)) {
+        found = entry
+      }
+    }
+    return found
+  }
+  return (originalLevel) => {
+    // `getHeadlineLevel`.
+    const highestHeadlineAbove = latestWhere(
+      latestByOriginalLevel,
+      (key) => key <= originalLevel,
+    )
+    const highestLevelAbove = highestHeadlineAbove?.level || 1
+    let level
+    if (originalLevel > (previous?.originalLevel || 1)) {
+      level = (previous?.level || 1) + 1
+    } else if (originalLevel < (previous?.originalLevel || 1)) {
+      level = highestLevelAbove
+    } else {
+      level = previous?.level || 1
+    }
+    // `getHierarchicalIndexes`, or `getLinearIndexes`.
+    let itemIndex
+    if (hierarchical) {
+      const indexLevel = level || originalLevel || 1
+      const onLevelOrBelow = latestWhere(latestByLevel, (key) => key <= indexLevel)
+      itemIndex =
+        onLevelOrBelow?.level === indexLevel ? (onLevelOrBelow.itemIndex || 1) + 1 : 1
+    } else {
+      itemIndex = previous ? (previous.itemIndex || 1) + 1 : 1
+    }
+    const entry = { at: count, originalLevel, level, itemIndex }
+    count += 1
+    previous = entry
+    latestByOriginalLevel.set(originalLevel, entry)
+    latestByLevel.set(level, entry)
+    return { level, itemIndex }
+  }
+}
+
+/**
+ * Upstream's `setTocData`, with the same result: the same entries in the same order, each with the
+ * same DOM node and the same `isActive` and `isScrolledOver`, `storage.anchors` and
+ * `storage.content` written in that order, `onUpdate` called twice as upstream calls it, and the
+ * empty transaction dispatched at the end. Only the levels and numbers are worked out differently,
+ * and each heading's DOM node is asked for once rather than twice; the `isScrolledOver` upstream
+ * works out first for the first heading is always replaced by the second pass, so it is not read.
+ *
+ * False, having done nothing, when the extension's level or index rule is not upstream's own.
+ */
+const rebuildStore = (context) => {
+  const { editor, storage, options } = context
+  const number = headingNumbering(options)
+  if (!number) {
+    return false
+  }
+  if (editor.isDestroyed) {
+    return true
+  }
+  const headlines = []
+  editor.state.doc.descendants((node, pos) => {
+    if (!options.anchorTypes?.includes(node.type.name)) {
+      return
+    }
+    headlines.push({ node, pos })
+  })
+  const anchors = []
+  const anchorEls = []
+  const domAt = new Map()
+  for (const { node, pos } of headlines) {
+    if (node.textContent.length === 0) {
+      continue
+    }
+    const dom = editor.view.domAtPos(pos + 1).node
+    domAt.set(pos, dom)
+    anchorEls.push(dom)
+    const originalLevel = node.attrs.level
+    const { level, itemIndex } = number(originalLevel)
+    anchors.push({
+      itemIndex,
+      id: node.attrs['data-toc-id'],
+      originalLevel,
+      level,
+      textContent: node.textContent,
+      pos,
+      editor,
+      isActive: false,
+      isScrolledOver: false,
+      node,
+      dom,
+    })
+  }
+  // Which headings the page has scrolled past, empty ones included, as upstream reads it.
+  let activeId = null
+  const scrolledOverIds = new Set()
+  for (const { node, pos } of headlines) {
+    const dom = domAt.get(pos) ?? editor.view.domAtPos(pos + 1).node
+    if (storage.scrollPosition >= dom.offsetTop) {
+      activeId = node.attrs['data-toc-id']
+      scrolledOverIds.add(activeId)
+    }
+  }
+  const content = anchors.map((heading) => ({
+    ...heading,
+    isActive: heading.id === activeId,
+    isScrolledOver: scrolledOverIds.has(heading.id),
+  }))
+  const onUpdate = options.onUpdate?.bind(context)
+  if (onUpdate) {
+    const isInitialCreation = storage.content.length === 0
+    onUpdate(content, isInitialCreation)
+    onUpdate(content, isInitialCreation)
+  }
+  storage.anchors = anchorEls
+  storage.content = content
+  editor.view.dispatch(editor.state.tr)
+  return true
+}
+
+// The upstream `onTransaction` rebuild, in linear time where the rules allow.
+const rebuildAfter = (context, props) => {
+  const { transaction } = props
+  if (!transaction.docChanged || transaction.getMeta('toc')) {
+    return
+  }
+  if (!rebuildStore(context)) {
+    context.parent?.(props)
+  }
+}
+
 // Where the upstream extension listens for scrolling: its `scrollParent` option, a callback or an
 // element, else the window.
 const scrollParentOf = (options) =>
@@ -180,10 +344,10 @@ export const TableOfContents = UpstreamTableOfContents.extend({
         ? wordsInOneHeading(transaction, touchesAnchor)
         : null
     if (touched && !edited) {
-      // The upstream rebuild, at once. It reads the root transaction only, as it always did; a heading
-      // changed by a plugin's transaction alone is rebuilt through its own command.
+      // The rebuild, at once. It reads the root transaction only, as upstream's always did; a heading
+      // changed by a plugin's transaction alone is rebuilt through its command.
       if (transaction.docChanged) {
-        this.parent?.(props)
+        rebuildAfter(this, props)
       } else {
         this.editor.commands.updateTableOfContents()
       }
@@ -205,13 +369,28 @@ export const TableOfContents = UpstreamTableOfContents.extend({
       (item) => item.pos === edited.pos,
     )
     if (!entry) {
-      this.parent?.(props)
+      rebuildAfter(this, props)
       return
     }
     entry.textContent = edited.node.textContent
     entry.node = edited.node
     // A new list, so that everything watching the store for a new one shows the new words.
     this.storage.content = [...this.storage.content]
+  },
+
+  addCommands() {
+    const upstream = this.parent?.() ?? {}
+    return {
+      ...upstream,
+      updateTableOfContents:
+        () =>
+        (props) => {
+          if (props.dispatch && !rebuildStore(this)) {
+            return upstream.updateTableOfContents()(props)
+          }
+          return true
+        },
+    }
   },
 
   addProseMirrorPlugins() {

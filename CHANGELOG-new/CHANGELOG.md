@@ -1,3 +1,15 @@
+### The Heading Store Is Rebuilt In One Pass
+
+- `Measured For The Writer`: when the heading store is rebuilt - on opening a document, and after any change to the structure of the headings, such as Enter in a heading - the TableOfContents extension worked out each heading's level and number by copying the list built so far and searching it backwards, twice, and asked the view for each heading's DOM node twice. On a copy of the writer's thesis, 1296 headings, with the CPU slowed four times: 459 ms of each rebuild, besides the layout it forces.
+- `Changed`: the store is built as the upstream code builds it - the same entries in the same order, the same DOM nodes, the same `isActive` and `isScrolledOver`, `onUpdate` called as upstream calls it, and the same empty transaction at the end - but each heading's level and number are worked out from the latest entry at each level, and its DOM node is asked for once. A host that gives its own `getLevel` or `getIndex` gets the upstream rebuild, unchanged. `src/extensions/table-of-contents.js`.
+- `What The Writer Sees`: the same contents and floating contents; opening the thesis, and each Enter in one of its headings, costs about 280 ms less with the CPU slowed four times.
+- `Not Changed`: the rest of a rebuild's time on opening, 1.2 to 1.5 s at 4x, is the first layout of the new document, which reading each heading's `offsetTop` forces. The page needs that layout anyway, and the two flags that read it are part of what `getTableOfContents()` hands a host, so it stays.
+- `Test script`: `tests/unit/table-of-contents-numbering.test.mjs` numbers outlines a writer makes, odd ones (a chapter starting at level 3, levels skipped), and 3000 random ones with odd level values, both with upstream's own `getHeadlineLevel` and `getHierarchicalIndexes` (and `getLinearIndexes`) and with the new numbering, and checks that they agree entry by entry; and that other rules are left to upstream.
+
+  ```bash
+  node --test tests/unit/table-of-contents-numbering.test.mjs
+  ```
+
 ### Cropping A Picture Is Tested By Mouse
 
 - `Test script`: `tests/e2e/image-crop.cdp.mjs` makes and inserts a picture of its own, then crops it by mouse: Crop Image, Apply Crop with the box untouched and after a drag, Escape, Ctrl+Z, a click outside, a double-click on the box, and a 1600x1000 picture drawn smaller. It checks that Apply Crop applies, that Escape leaves the picture as it was, that one click after Ctrl+Z brings the bubble, and that every crop matches the box on the page to half a pixel while keeping the source's pixels. Before the image fixes above 31 of its 36 checks failed; with them all 36 pass. It saves nothing.
