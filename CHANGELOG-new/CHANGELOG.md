@@ -1,3 +1,11 @@
+### Closing The Tab With Unsaved Changes Is Tested
+
+- `Asked For In The Test Plan` (4.6): the "leave site?" question was only seen on a reload; closing the tab was not tested.
+- `Test script`: `tests/e2e/close-tab-unsaved.cdp.mjs` opens tabs of its own on the editor and closes each as the browser closes one, running its `beforeunload` (CDP's `Page.close`); the question is seen as a CDP event and answered "stay" or "leave". A page with nothing typed closes at once. With a sentence typed, closing asks; "stay" keeps the tab and the sentence; once Save has written it, closing no longer asks. After a save the server refused (through a proxy of the test's own), closing still asks, and "leave" closes the tab, the server without the sentence. A save under way with nothing else unsaved asks too, and once it has ended closing no longer asks.
+- `Why Tabs Of Its Own`: the harness answers every question on the tabs it opens with "leave", so the test drives its own tabs on a CDP connection of its own, by CDP's input events.
+- `Not Tested`: closing the whole window, and the question as a window on screen (headless).
+- `Checked`: red on copies broken on purpose: the question never armed (3 fail), not armed while a save is under way (2 fail), always armed (6 fail).
+
 ### Saving And Opening With The Classic Toolbar Are Tested
 
 - `Asked For In The Test Plan` (4.6): every save and open test ran with the ribbon; with the classic toolbar only Open Document... was driven.

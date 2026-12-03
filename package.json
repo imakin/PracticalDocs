@@ -163,7 +163,8 @@
     "test:e2e:save-status-unsaved": "node tests/e2e/save-status-unsaved.cdp.mjs",
     "test:e2e:unsaved-changes": "node tests/e2e/unsaved-changes.cdp.mjs",
     "test:e2e:local-file-open": "node tests/e2e/local-file-open.cdp.mjs",
-    "test:e2e:classic-toolbar-save": "node tests/e2e/classic-toolbar-save.cdp.mjs"
+    "test:e2e:classic-toolbar-save": "node tests/e2e/classic-toolbar-save.cdp.mjs",
+    "test:e2e:close-tab-unsaved": "node tests/e2e/close-tab-unsaved.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
