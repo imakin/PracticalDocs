@@ -299,6 +299,11 @@ const confirmNewDocument = () => {
       documentTitle.value = 'file-identifier'
       savedAt.value = null
       documentChecksum.value = null
+      // A new blank document holds no work to lose: opening another one, or leaving the page, need
+      // not ask. After the next tick, when the title's change has been counted as a change.
+      nextTick(() => {
+        unsavedChanges.value = false
+      })
       confirmDialog.destroy()
       useMessage('success', 'New blank document created successfully.')
     },

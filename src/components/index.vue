@@ -65,6 +65,7 @@ import { saveAs } from 'file-saver'
 import enConfig from 'tdesign-vue-next/esm/locale/en_US'
 import cnConfig from 'tdesign-vue-next/esm/locale/zh_CN'
 
+import { REFERENCES_FIRST_PASS_META } from '@/extensions/document-references'
 import { getTypewriterRunState } from '@/extensions/type-writer'
 import { i18n } from '@/i18n'
 import { propsOptions } from '@/options'
@@ -140,11 +141,11 @@ const defaultOptions = inject('defaultOptions', {})
 const options = ref(getOptions(props, defaultOptions))
 const editor = ref(null)
 const savedAt = ref(null)
-// Whether the document has changed since it was last saved or opened: set by the first change,
-// cleared only by a save that succeeded or by opening a document. The status button says "Unsaved"
-// while it is set. `savedAt` cannot tell it, as it is the time of the last save, and neither can
-// `contentUpdated`, which autosave clears before it saves, so that it is false during a save and
-// after one that failed.
+// Whether the document has changes no save has written: set by the first change, cleared only by a
+// save that succeeded and took every change with it, or by opening a document. The status button says
+// "Unsaved" while it is set; autosave tries again while it is set; opening another document asks
+// first, and leaving the page gets the browser's own question. `savedAt` cannot tell it, as it is the
+// time of the last save.
 const unsavedChanges = ref(false)
 // The sha256 of the `document.html` this editor last read or wrote on the server, or null for a
 // document that has no such file: a new one never saved, or one opened from a file on this computer.
@@ -272,7 +273,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
-  clearAutoSaveInterval()
+  clearAutoSaveTimer()
   destroy()
 })
 
@@ -306,11 +307,12 @@ watch(
 )
 
 // 定时保存
-let contentUpdated = $ref(false)
-let autoSaveInterval = $ref(null)
+// Every change is counted, so a save can tell whether the document changed while it was under way.
+let changeCount = 0
+let autoSaveTimer = null
 let isSaving = $ref(false)
 let applyingDocumentFile = $ref(false)
-const shouldBlockUnload = () => isSaving || contentUpdated
+const shouldBlockUnload = () => isSaving || unsavedChanges.value
 const handleBeforeUnload = (event) => {
   if (!shouldBlockUnload()) {
     return
@@ -318,10 +320,10 @@ const handleBeforeUnload = (event) => {
   event.preventDefault()
   event.returnValue = ''
 }
-const clearAutoSaveInterval = () => {
-  if (autoSaveInterval !== null) {
-    clearInterval(autoSaveInterval)
-    autoSaveInterval = null
+const clearAutoSaveTimer = () => {
+  if (autoSaveTimer !== null) {
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
   }
 }
 // 空文档判定：只由空段落/空标题构成，且没有任何文字
@@ -357,29 +359,45 @@ const isDocumentBlank = () => {
   })
   return blank
 }
-watch(
-  () => contentUpdated,
-  (val) => {
-    const { autoSave } = options.value.document
-    if (!autoSave?.enabled) {
+/**
+ * Autosave writes the changes one interval after the first of them. It is started by a change, and
+ * again by a save that leaves changes unwritten - one the server refused, or one the writer typed into
+ * while it was under way - so a refused save is tried again on the next tick, one interval later, and
+ * never in a loop. A blank document is not written, as that would erase whatever is stored under its
+ * title; it stays unsaved, and the next change starts autosave again.
+ *
+ * It used to mark the document saved before it saved, so the next change could start it again. A save
+ * the server refused then left nothing to try again, nothing to ask about before opening another
+ * document, and nothing to warn about when the page was left.
+ */
+const scheduleAutoSave = () => {
+  const { autoSave } = options.value.document
+  if (!autoSave?.enabled || autoSaveTimer !== null) {
+    return
+  }
+  autoSaveTimer = setTimeout(() => {
+    autoSaveTimer = null
+    if (!unsavedChanges.value || isDocumentBlank()) {
       return
     }
-    if (!val) {
-      clearAutoSaveInterval()
+    if (isSaving) {
+      scheduleAutoSave()
       return
     }
-    autoSaveInterval = setInterval(() => {
-      clearAutoSaveInterval()
-      const blank = isDocumentBlank()
-      // Reset first either way, so the next real edit can arm autosave again.
-      contentUpdated = false
-      if (blank) {
-        return
-      }
-      saveContent()
-    }, autoSave.interval)
-  },
-)
+    saveContent()
+  }, autoSave.interval)
+}
+const markChanged = () => {
+  changeCount += 1
+  unsavedChanges.value = true
+  scheduleAutoSave()
+}
+// Saved, or another document opened: nothing is left for autosave to write.
+watch(unsavedChanges, (unsaved) => {
+  if (!unsaved) {
+    clearAutoSaveTimer()
+  }
+})
 watch(
   () => ({
     title: options.value.document?.title,
@@ -397,8 +415,7 @@ watch(
   }),
   () => {
     if (!applyingDocumentFile) {
-      contentUpdated = true
-      unsavedChanges.value = true
+      markChanged()
     }
   },
   { deep: true },
@@ -414,10 +431,13 @@ watch(
       destroyed.value = false
       emits('created', { editor })
     })
-    editor.value.on('update', ({ editor }) => {
+    editor.value.on('update', ({ editor, transaction }) => {
       emits('changed', { editor })
-      contentUpdated = true
-      unsavedChanges.value = true
+      // The references' first pass over a new editor numbers what it starts with: no change of the
+      // writer's, and counted as one it made every new page ask before it was left.
+      if (!transaction?.getMeta(REFERENCES_FIRST_PASS_META)) {
+        markChanged()
+      }
     })
     editor.value.on('selectionUpdate', ({ editor }) => {
       emits('changed:selection', { editor })
@@ -1179,6 +1199,7 @@ const saveContent = async (showMessage = true) => {
   if (options.value.document?.readOnly) {
     return
   }
+  const changesAtStart = changeCount
   if (editor.value) {
     // 保存前先同步一份最新内容，避免 onSave 第三个参数读取到旧值
     $document.value.content = editor.value.getHTML()
@@ -1266,8 +1287,10 @@ const saveContent = async (showMessage = true) => {
       return
     }
     emits('saved')
-    contentUpdated = false
-    unsavedChanges.value = false
+    // Only what this save took with it is written: a change made while it was under way is not.
+    if (changeCount === changesAtStart) {
+      unsavedChanges.value = false
+    }
     if (saveBack.showMessage) {
       useMessage('success', {
         attach: container,
@@ -1293,6 +1316,10 @@ const saveContent = async (showMessage = true) => {
     console.error(error?.message)
   } finally {
     isSaving = false
+    // Refused, or changed while it was under way: autosave tries again one interval later.
+    if (unsavedChanges.value) {
+      scheduleAutoSave()
+    }
   }
 }
 const showDocumentFileMessage = (type, content) => {
@@ -1444,7 +1471,6 @@ const applyDocumentSnapshot = async (snapshot) => {
 
     resetDocumentHistory()
     $document.value.content = editor.value.getHTML()
-    contentUpdated = false
     unsavedChanges.value = false
     savedAt.value = Date.parse(snapshot.savedAt)
   } finally {
@@ -1480,7 +1506,6 @@ const saveDocumentFile = async ({ skipBlobWarning = false } = {}) => {
       getDocumentFileName(snapshot.document.title, t('document.untitled')),
     )
     $document.value.content = editor.value.getHTML()
-    contentUpdated = false
     unsavedChanges.value = false
     savedAt.value = Date.parse(snapshot.savedAt)
     emits('saved')
@@ -1519,7 +1544,7 @@ const openDocumentFile = async (
       editor.value.schema.nodeFromJSON(snapshot.content).check()
     }
 
-    if (contentUpdated && !skipConfirmation) {
+    if (unsavedChanges.value && !skipConfirmation) {
       const confirmed = await confirmDocumentFileAction({
         header: t('documentFile.openConfirm.title'),
         body: t('documentFile.openConfirm.message'),

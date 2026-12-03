@@ -1,3 +1,15 @@
+### Unsaved Changes Stay Unsaved Until A Save Writes Them
+
+- `Found While Fixing The Save Status`: autosave marked the document as saved before it saved, so that the next change could start it again. When the server refused the save, nothing was left unsaved: autosave did not try again until the writer typed something more, opening another document no longer asked first, and leaving or reloading the page no longer got the browser's question - the change was lost without a word. A save that succeeded also marked as saved what the writer typed while it was under way, which that save had not taken with it.
+- `Now`: a change stays unsaved until a save that took it with it succeeds. A refused save, by autosave or by hand, is tried again by autosave on its next tick, one interval later, and never in a loop. A change made while a save is under way stays unsaved, and the next autosave writes it. While there are unsaved changes, opening another document asks first, as New Document does, and leaving or reloading the page gets the browser's own "leave site?" question; nothing appears inside the page. `src/components/index.vue`.
+- `No False Alarms`: a page with nothing typed in it asked "leave site?" too: the cross references' first pass over a new editor numbers the empty paragraph, and that counted as a change. It no longer does, and a new blank document made with New Document holds nothing to lose either, so opening another one asks nothing. `src/extensions/document-references/index.js`, `src/components/toolbar/index.vue`.
+- `What The Writer Sees`: after a refused save the status button keeps saying Unsaved, and the next autosave writes the change once the server takes it again. Typing during a save leaves the button at Unsaved until autosave has written it. Open Document... asks "Replace the current document?" while there are unsaved changes, and the browser asks before the page is left.
+- `Test script`: `tests/e2e/unsaved-changes.cdp.mjs`, driven by the mouse and the keyboard against the test's own storage server, through a small proxy of the test's own in front of it, which answers saves with HTTP 500 while the test refuses them and can hold a save under way. Before the fix 22 of its checks pass and 8 fail, one for each of the cases above; after, all 33, three runs.
+
+  ```bash
+  npm run test:e2e:unsaved-changes
+  ```
+
 ### A Save Stopped Part Way Leaves The Folder As One Whole Save
 
 - `Found By Killing The Server`: since the previous change each file of a save is replaced whole, but one after another. A server killed between two of them - the storage server stopped, the computer switched off - left a folder holding two saves: the new `document.html` with the old `settings.json`, or a changed picture beside the old text, and a `checksums.txt` that no longer matched them. The next save then took that folder as it found it. Killed before each of the 12 calls with which a save changes the disk, 9 left such a folder.

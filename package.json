@@ -160,7 +160,8 @@
     "test:e2e:list-item-dialogs": "node tests/e2e/list-item-dialogs.cdp.mjs",
     "test:e2e:load-during-save": "node tests/e2e/load-during-save.cdp.mjs",
     "test:e2e:page-setup": "node tests/e2e/page-setup.cdp.mjs",
-    "test:e2e:save-status-unsaved": "node tests/e2e/save-status-unsaved.cdp.mjs"
+    "test:e2e:save-status-unsaved": "node tests/e2e/save-status-unsaved.cdp.mjs",
+    "test:e2e:unsaved-changes": "node tests/e2e/unsaved-changes.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
