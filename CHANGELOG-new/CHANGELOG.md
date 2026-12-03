@@ -1,3 +1,10 @@
+### profile-isolation Works Through The Profiles Dialog
+
+- `Rewritten By The Test Track`: the test built its document with `setContent` and changed the profiles with editor commands. It now types its document, makes two blocks chapter headings with the Title 1 card, adds two profiles in the Profiles dialog (Add Profile, the name typed, numbering switched off, the target type chosen, Save Profile), applies each to one block with Apply to Active Block, centres one abstract paragraph with the Center button, and changes each profile's font size from its edit dialog's Font Size list. After each edit it reads which profile every block follows and measures the size and alignment every block is drawn with: only the edited profile's own blocks may change, and the hand-made centring of one paragraph must reach neither its profile nor the profile's other paragraph.
+- `Found`: it does reach them. The Edit Profile dialog fills the fields a profile leaves empty from a block that follows it, and Save Profile writes them into the profile: after the font-size edit the profile is centred, and so is the other paragraph. Recorded in the test plan's section 5; the test is red on that until it is fixed.
+- `No Longer Tested`: deleting a profile. The editor has no control for it.
+- `Checked`: red on the combined tree and on 6beebea (18 of 20, that fault); green, 20 of 20, on a copy whose edit form fills nothing from the blocks; red, 14 of 20, on a copy whose profile save catches every block of the same kind, the fault the test was first written for.
+
 ### A New Profile's Name And The Template Examples In English
 
 - `Found While Fixing Save Profile`: Add Profile opened with the name "Profil Baru", and the Profiles dialog's Placement Template example read "or BAB {number}". Both are Indonesian in an English interface. The Numbering dialog's heading template example, "e.g. BAB {number} or {number}", was the same.
