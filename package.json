@@ -167,7 +167,8 @@
     "test:e2e:close-tab-unsaved": "node tests/e2e/close-tab-unsaved.cdp.mjs",
     "test:e2e:zoom-pages-like-100": "node tests/e2e/zoom-pages-like-100.cdp.mjs",
     "test:e2e:zoom-route": "node tests/e2e/zoom-route.cdp.mjs",
-    "test:e2e:profile-isolation": "node tests/e2e/profile-isolation.cdp.mjs"
+    "test:e2e:profile-isolation": "node tests/e2e/profile-isolation.cdp.mjs",
+    "test:e2e:page-number-persistence": "node tests/e2e/page-number-persistence.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

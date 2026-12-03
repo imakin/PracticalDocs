@@ -1,3 +1,7 @@
+### page-number-persistence Runs With The Suite
+
+- `Recorded By The Test Track`: the test had no `package.json` line, so no suite run reached it. It drives the Page Numbers panel, the save popup, a reload and the Open dialog, and no other test saves and reopens the page-number settings. Green, 9 of 9, on the combined tree.
+
 ### profile-isolation Works Through The Profiles Dialog
 
 - `Rewritten By The Test Track`: the test built its document with `setContent` and changed the profiles with editor commands. It now types its document, makes two blocks chapter headings with the Title 1 card, adds two profiles in the Profiles dialog (Add Profile, the name typed, numbering switched off, the target type chosen, Save Profile), applies each to one block with Apply to Active Block, centres one abstract paragraph with the Center button, and changes each profile's font size from its edit dialog's Font Size list. After each edit it reads which profile every block follows and measures the size and alignment every block is drawn with: only the edited profile's own blocks may change, and the hand-made centring of one paragraph must reach neither its profile nor the profile's other paragraph.
