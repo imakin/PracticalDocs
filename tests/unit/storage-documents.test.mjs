@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -9,6 +10,7 @@ import {
   listDocuments,
   readDocumentAsset,
   readDocumentFolder,
+  recoverDocuments,
   removeDocument,
   safeAssetName,
   writeDocument,
@@ -259,4 +261,351 @@ withDataDir('a save leaves no file of its own behind, and removes one a stopped 
   assert.deepEqual((await fs.readdir(folder)).sort(), ['assets', 'checksums.txt', 'document.html', 'settings.json'])
   assert.deepEqual(await fs.readdir(path.join(folder, 'assets')), ['gambar1.png'])
   assert.deepEqual((await checksumLines(folder)).map((l) => l.file), ['assets/gambar1.png', 'document.html', 'settings.json'])
+})
+
+// A server killed in the middle of a save, at every point where the save changes the disk.
+//
+// The save runs in a process of its own, whose file system calls are counted; before the chosen one
+// - or half way through writing a file, for a write - it kills itself, as `kill -9` would. What it
+// leaves is then opened the three ways the server opens a folder: a load, the next save, and the
+// server starting. Each must find the folder as one whole save - the one before, or the one killed
+// if its journal was whole - with checksums.txt matching it, and the save's own files gone.
+//
+// Flushing to the disk matters when the power goes, which a test cannot do, and a killed process
+// loses nothing it wrote; so these tests do not wait for flushes. On a busy disk a flush took up to
+// 800 ms, and with them the two tests below took 45 s.
+const withoutFlushing = async (body) => {
+  const handle = await fs.open(new URL(import.meta.url))
+  const prototype = Object.getPrototypeOf(handle)
+  await handle.close()
+  const { sync } = prototype
+  prototype.sync = async () => {}
+  try {
+    await body()
+  } finally {
+    prototype.sync = sync
+  }
+}
+const DOCUMENTS = new URL('../../storage-server/documents.js', import.meta.url).href
+const SAVE_AND_DIE = [
+  "import fs from 'node:fs/promises'",
+  "import path from 'node:path'",
+  'const [documents, dataDir, mode, at, job] = process.argv.slice(1)',
+  'const killAt = Number(at)',
+  'const calls = []',
+  '// Killed, or with mode "fail" the call fails, as on a full disk.',
+  'const die = () => {',
+  '  if (mode === "fail") throw Object.assign(new Error("no space left on device"), { code: "ENOSPC" })',
+  '  process.kill(process.pid, "SIGKILL")',
+  '}',
+  '// Counts a call that changes the disk; true when it is the one to die at.',
+  'const point = (kind, file) => {',
+  '  calls.push(kind + " " + path.relative(dataDir, String(file)).replace(/writing-[0-9a-f-]+/, "writing-<id>"))',
+  '  return calls.length === killAt',
+  '}',
+  'for (const name of ["rename", "rm", "unlink", "mkdir", "writeFile", "appendFile", "copyFile", "truncate", "rmdir"]) {',
+  '  const original = fs[name]',
+  '  fs[name] = (...args) => {',
+  '    if (point(name, args[0])) die()',
+  '    return original(...args)',
+  '  }',
+  '}',
+  'const open = fs.open',
+  'const probe = await open(dataDir, "r")',
+  'Object.getPrototypeOf(probe).sync = async () => {}',
+  'await probe.close()',
+  'fs.open = async (file, flags = "r", ...rest) => {',
+  '  if (flags !== "r" && point("open", file)) die()',
+  '  const handle = await open(file, flags, ...rest)',
+  '  const writeFile = handle.writeFile.bind(handle)',
+  '  handle.writeFile = async (data, options) => {',
+  '    if (point("write", file)) {',
+  '      if (mode === "half") {',
+  '        const bytes = Buffer.from(data, typeof options === "string" ? options : options?.encoding)',
+  '        await writeFile(bytes.subarray(0, bytes.length >> 1))',
+  '      }',
+  '      die()',
+  '    }',
+  '    return writeFile(data, options)',
+  '  }',
+  '  return handle',
+  '}',
+  'const { writeDocument, recoverDocuments } = await import(documents)',
+  'const { name, payload, assets } = JSON.parse(job)',
+  'try {',
+  '  if (name) await writeDocument(dataDir, name, payload, assets)',
+  '  else await recoverDocuments(dataDir)',
+  '} catch (error) {',
+  '  process.stdout.write(JSON.stringify({ failed: error.code }))',
+  '  process.exit(3)',
+  '}',
+  'process.stdout.write(JSON.stringify(calls))',
+].join('\n')
+
+// Runs a save (or, with no name, the server's start) in its own process, killed at call `killAt`
+// (counted from 1), or with mode 'fail' failing there; 0 runs it to the end and gives back every call
+// it made.
+const saveAndDie = (dataDir, job, killAt = 0, mode = 'before') =>
+  new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      ['--input-type=module', '-e', SAVE_AND_DIE, DOCUMENTS, dataDir, mode, String(killAt), JSON.stringify(job)],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    )
+    let out = ''
+    child.stdout.on('data', (chunk) => (out += chunk))
+    child.on('error', reject)
+    child.on('exit', (code, signal) => {
+      if (mode === 'fail') {
+        if (code === 3 && JSON.parse(out).failed === 'ENOSPC') resolve(null)
+        else reject(new Error(`call ${killAt} did not fail the save: ${code} ${signal} ${out}`))
+      } else if (killAt && signal !== 'SIGKILL') reject(new Error(`call ${killAt} was not reached: ${code} ${signal}`))
+      else if (!killAt && code !== 0) reject(new Error(`the save failed: ${code} ${signal}`))
+      else resolve(killAt ? null : JSON.parse(out))
+    })
+  })
+
+const PNG_C = Buffer.from('the first picture, redrawn')
+const PNG_D = Buffer.from('a picture the second save adds')
+const PNG_E = Buffer.from('a picture the third save adds')
+// The save before (A) and the save killed (B): B changes a.png, adds c.png and drops b.png.
+const GENERATIONS = {
+  A: { title: 'Generasi A', pictures: { 'a.png': PNG_A, 'b.png': PNG_B } },
+  B: { title: 'Generasi B', pictures: { 'a.png': PNG_C, 'c.png': PNG_D } },
+  C: { title: 'Generasi C', pictures: {} },
+}
+const generation = (key, pictures = GENERATIONS[key].pictures) => ({
+  name: 'tesis',
+  payload: payload({ title: GENERATIONS[key].title, html: `<div class="pdoc-document"><p>${GENERATIONS[key].title}</p></div>` }),
+  assets: Object.entries(pictures).map(([name, bytes]) => asset(name, bytes)),
+})
+
+// The folder's files a person sees, by their path in it; its hidden ones - a journal, a file being
+// written - apart.
+const filesOf = async (folder) => {
+  const shown = []
+  const hidden = []
+  for (const entry of await fs.readdir(folder, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue
+    const relative = path.relative(folder, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')
+    ;(entry.name.startsWith('.') ? hidden : shown).push(relative)
+  }
+  return { shown: shown.sort(), hidden: hidden.sort() }
+}
+
+// Asserts the folder is the whole of one save, `key`, and that checksums.txt is of it.
+const assertWhole = async (folder, key, pictures = GENERATIONS[key].pictures, where = '') => {
+  const html = await fs.readFile(path.join(folder, 'document.html'), 'utf8')
+  assert.match(html, new RegExp(GENERATIONS[key].title), `${where}: document.html is of save ${key}`)
+  const settings = JSON.parse(await fs.readFile(path.join(folder, 'settings.json'), 'utf8'))
+  assert.equal(settings.title, GENERATIONS[key].title, `${where}: settings.json is of the same save as document.html`)
+  const { shown } = await filesOf(folder)
+  const names = Object.keys(pictures).sort()
+  assert.deepEqual(
+    shown.filter((file) => file.startsWith('assets/')),
+    names.map((name) => `assets/${name}`),
+    `${where}: the pictures are those of save ${key}`,
+  )
+  for (const name of names) {
+    assert.deepEqual(await fs.readFile(path.join(folder, 'assets', name)), pictures[name], `${where}: assets/${name}`)
+  }
+  assert.deepEqual(
+    settings.assets.map((each) => [each.name, each.sha256]).sort(),
+    names.map((name) => [name, sha(pictures[name])]),
+    `${where}: settings.json lists those pictures`,
+  )
+  const lines = await checksumLines(folder)
+  assert.deepEqual(lines.map((line) => line.file), shown.filter((file) => file !== 'checksums.txt'), `${where}: checksums.txt names every file`)
+  for (const { hash, file } of lines) {
+    assert.equal(hash, sha(await fs.readFile(path.join(folder, file))), `${where}: checksums.txt for ${file}`)
+  }
+}
+
+const assertNoOwnFiles = async (folder, where) =>
+  assert.deepEqual((await filesOf(folder)).hidden, [], `${where}: no journal and no file being written is left`)
+
+// Every way of opening what a killed save left, each on a copy of it.
+const openAfterKill = async (data, killed, expected, where) => {
+  const copy = async (as) => {
+    const into = path.join(data, as)
+    await fs.cp(killed, path.join(into, 'tesis'), { recursive: true })
+    return into
+  }
+
+  const loaded = await copy('load')
+  const opened = await readDocumentFolder(loaded, 'tesis')
+  assert.equal(opened.document.title, GENERATIONS[expected].title, `${where}, load: the title`)
+  assert.match(opened.document.html, new RegExp(GENERATIONS[expected].title), `${where}, load: the text`)
+  await assertWhole(path.join(loaded, 'tesis'), expected, undefined, `${where}, load`)
+
+  const started = await copy('start')
+  await recoverDocuments(started)
+  await assertWhole(path.join(started, 'tesis'), expected, undefined, `${where}, start`)
+  await assertNoOwnFiles(path.join(started, 'tesis'), `${where}, start`)
+
+  // The next save keeps a.png, sent without its bytes, as the folder holds it.
+  const saved = await copy('save')
+  await writeDocument(saved, 'tesis', generation('C').payload, [asset('a.png'), asset('e.png', PNG_E)])
+  const kept = { 'a.png': GENERATIONS[expected].pictures['a.png'], 'e.png': PNG_E }
+  await assertWhole(path.join(saved, 'tesis'), 'C', kept, `${where}, next save`)
+  await assertNoOwnFiles(path.join(saved, 'tesis'), `${where}, next save`)
+
+  for (const as of ['load', 'start', 'save']) {
+    await fs.rm(path.join(data, as), { recursive: true, force: true })
+  }
+}
+
+withDataDir('a save killed at any point leaves the folder as one whole save, the one before or itself', (data) => withoutFlushing(async () => {
+  const before = path.join(data, 'before')
+  await writeDocument(before, 'tesis', generation('A').payload, generation('A').assets)
+  await assertWhole(path.join(before, 'tesis'), 'A')
+
+  const listed = path.join(data, 'listed')
+  await fs.cp(before, listed, { recursive: true })
+  const calls = await saveAndDie(listed, generation('B'))
+  await assertWhole(path.join(listed, 'tesis'), 'B', undefined, 'not killed')
+  // The save is the one it was until its journal is whole, and the next one after.
+  const journalWritten = calls.indexOf('write tesis/.save-journal') + 1
+  assert.ok(journalWritten > 0, `the save writes a journal: ${calls.join(', ')}`)
+  assert.ok(calls.includes('rename tesis/assets/.a.png.writing-<id>'), 'the save writes the changed picture')
+  assert.ok(calls.includes('rm tesis/assets/b.png'), 'the save drops the picture it no longer uses')
+
+  let kills = 0
+  for (let at = 1; at <= calls.length; at += 1) {
+    for (const mode of calls[at - 1].startsWith('write ') ? ['before', 'half'] : ['before']) {
+      const killed = path.join(data, 'killed')
+      await fs.rm(killed, { recursive: true, force: true })
+      await fs.cp(before, killed, { recursive: true })
+      await saveAndDie(killed, generation('B'), at, mode)
+      kills += 1
+      const expected = at > journalWritten ? 'B' : 'A'
+      await openAfterKill(data, path.join(killed, 'tesis'), expected, `killed ${mode} ${calls[at - 1]} (${at} of ${calls.length})`)
+    }
+  }
+  assert.ok(kills >= calls.length, `killed at every call: ${kills}`)
+}))
+
+withDataDir('the server killed again while it finishes a save still leaves the whole save', (data) => withoutFlushing(async () => {
+  const before = path.join(data, 'before')
+  await writeDocument(before, 'tesis', generation('A').payload, generation('A').assets)
+  const listed = path.join(data, 'listed')
+  await fs.cp(before, listed, { recursive: true })
+  const calls = await saveAndDie(listed, generation('B'))
+  const firstRename = calls.findIndex((call) => call.startsWith('rename ')) + 1
+  const lastRename = calls.findLastIndex((call) => call.startsWith('rename ')) + 1
+
+  // Killed with its journal whole: before the first rename, and before the last.
+  for (const at of [firstRename, lastRename]) {
+    const killed = path.join(data, 'killed')
+    await fs.rm(killed, { recursive: true, force: true })
+    await fs.cp(before, killed, { recursive: true })
+    await saveAndDie(killed, generation('B'), at)
+
+    // Then the server starting, killed at every call it makes.
+    const finishing = path.join(data, 'finishing')
+    await fs.rm(finishing, { recursive: true, force: true })
+    await fs.cp(killed, finishing, { recursive: true })
+    const recovery = await saveAndDie(finishing, {})
+    await assertWhole(path.join(finishing, 'tesis'), 'B', undefined, `start after a kill at ${calls[at - 1]}`)
+    assert.ok(recovery.length > 0, 'the start finishes the save')
+    for (let again = 1; again <= recovery.length; again += 1) {
+      const twice = path.join(data, 'twice')
+      await fs.rm(twice, { recursive: true, force: true })
+      await fs.cp(killed, twice, { recursive: true })
+      await saveAndDie(twice, {}, again)
+      await openAfterKill(data, path.join(twice, 'tesis'), 'B', `killed at ${calls[at - 1]}, then at ${recovery[again - 1]} while starting`)
+    }
+  }
+}))
+
+withDataDir('a journal on the disk without all of its files, as a loss of power can leave one, is not finished', (data) => withoutFlushing(async () => {
+  const before = path.join(data, 'before')
+  await writeDocument(before, 'tesis', generation('A').payload, generation('A').assets)
+  const listed = path.join(data, 'listed')
+  await fs.cp(before, listed, { recursive: true })
+  const calls = await saveAndDie(listed, generation('B'))
+  const firstRename = calls.findIndex((call) => call.startsWith('rename ')) + 1
+
+  // A save flushes its files and its journal together, so the journal can reach the disk and a file
+  // it names not: cut short, or not there at all. Nothing was renamed yet.
+  const losses = {
+    'settings.json cut short': (folder, own) => fs.truncate(path.join(folder, own.find((file) => file.startsWith('.settings.json.'))), 10),
+    'the changed picture not there': (folder, own) => fs.rm(path.join(folder, own.find((file) => file.startsWith('assets/.a.png.')))),
+    'the journal cut short': (folder) => fs.truncate(path.join(folder, '.save-journal'), 40),
+  }
+  for (const [loss, make] of Object.entries(losses)) {
+    const killed = path.join(data, 'killed')
+    await fs.rm(killed, { recursive: true, force: true })
+    await fs.cp(before, killed, { recursive: true })
+    await saveAndDie(killed, generation('B'), firstRename)
+    const folder = path.join(killed, 'tesis')
+    const { hidden } = await filesOf(folder)
+    assert.ok(hidden.includes('.save-journal'), hidden.join(', '))
+    await make(folder, hidden)
+    await openAfterKill(data, folder, 'A', loss)
+  }
+}))
+
+withDataDir('a save that fails part way, as on a full disk, leaves the folder as it was, or finishes', (data) => withoutFlushing(async () => {
+  const before = path.join(data, 'before')
+  await writeDocument(before, 'tesis', generation('A').payload, generation('A').assets)
+  const listed = path.join(data, 'listed')
+  await fs.cp(before, listed, { recursive: true })
+  const calls = await saveAndDie(listed, generation('B'))
+  const journalWritten = calls.indexOf('write tesis/.save-journal') + 1
+  for (let at = 1; at <= calls.length; at += 1) {
+    const failed = path.join(data, 'failed')
+    await fs.rm(failed, { recursive: true, force: true })
+    await fs.cp(before, failed, { recursive: true })
+    await saveAndDie(failed, generation('B'), at, 'fail')
+    const folder = path.join(failed, 'tesis')
+    const where = `failed at ${calls[at - 1]}`
+    if (at <= journalWritten) {
+      // Before its journal was whole: the folder as it was, at once, and nothing of the save left.
+      await assertWhole(folder, 'A', undefined, where)
+      await assertNoOwnFiles(folder, where)
+    } else {
+      await openAfterKill(data, folder, 'B', where)
+    }
+  }
+}))
+
+withDataDir('the server finishes a killed save when it starts, before it answers', async (data) => {
+  // A copy of the server in a folder of its own, as tests/stack.mjs makes one: the server keeps its
+  // documents in the data/ beside its server.js.
+  const server = path.join(data, 'server')
+  const here = new URL('../../storage-server/', import.meta.url)
+  await fs.mkdir(path.join(server, 'data'), { recursive: true })
+  for (const file of await fs.readdir(here)) {
+    if (file.endsWith('.js') || file === 'package.json') {
+      await fs.copyFile(new URL(file, here), path.join(server, file))
+    }
+  }
+  const dataDir = path.join(server, 'data')
+  await writeDocument(dataDir, 'tesis', generation('A').payload, generation('A').assets)
+  const listed = path.join(data, 'listed')
+  await fs.cp(dataDir, listed, { recursive: true })
+  const all = await saveAndDie(listed, generation('B'))
+  // Killed between the rename of document.html and that of settings.json: the gap this closes.
+  const between = all.indexOf('rename tesis/.settings.json.writing-<id>')
+  assert.ok(between > 0 && all[between - 1] === 'rename tesis/.document.html.writing-<id>', all.join(', '))
+  await saveAndDie(dataDir, generation('B'), between + 1)
+  assert.match(await fs.readFile(path.join(dataDir, 'tesis', 'document.html'), 'utf8'), /Generasi B/)
+  assert.equal(JSON.parse(await fs.readFile(path.join(dataDir, 'tesis', 'settings.json'), 'utf8')).title, 'Generasi A', 'killed with the new text and the old settings')
+
+  const started = spawn(process.execPath, ['server.js'], {
+    cwd: server,
+    env: { ...process.env, PORT: '0' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  try {
+    await new Promise((resolve, reject) => {
+      started.stdout.on('data', (chunk) => String(chunk).includes('running') && resolve())
+      started.on('exit', (code) => reject(new Error(`the server stopped: ${code}`)))
+    })
+  } finally {
+    started.kill()
+  }
+  await assertWhole(path.join(dataDir, 'tesis'), 'B', undefined, 'after the server started')
+  await assertNoOwnFiles(path.join(dataDir, 'tesis'), 'after the server started')
 })

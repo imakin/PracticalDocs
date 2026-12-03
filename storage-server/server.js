@@ -6,6 +6,7 @@ import {
   listDocuments,
   readDocumentAsset,
   readDocumentFolder,
+  recoverDocuments,
   removeDocument,
   writeDocument,
 } from './documents.js'
@@ -18,6 +19,9 @@ const DATA_DIR = path.join(__dirname, 'data')
 
 // Ensure storage data directory exists
 await fs.mkdir(DATA_DIR, { recursive: true })
+// A save the server was stopped in the middle of is finished, or its files removed, before anything
+// is read: see writeDocument in documents.js.
+await recoverDocuments(DATA_DIR)
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*')

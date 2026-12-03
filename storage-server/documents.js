@@ -56,27 +56,26 @@ const oneAtATime = (key, work) => {
   return result
 }
 
-// A file being written, beside the one it will replace. Leftovers - a save cut short by the server
-// stopping - are removed by the next save and left out of the checksums.
+// A file being written, beside the one it will replace. Leftovers - a save stopped before its journal
+// was whole - are removed by the next save and when the server starts, and left out of the checksums.
 const WRITING = /^\..+\.writing-[0-9a-f-]+$/
+const temporaryFor = (file) =>
+  path.join(path.dirname(file), `.${path.basename(file)}.writing-${crypto.randomUUID()}`)
 
-/**
- * Writes a file whole or not at all: to a name of its own in the same folder, then renamed over the
- * old one. Renaming within a folder replaces the file in one step, so anything that opens it - a
- * load, a person, another program - finds the old file or the new one, never one half written; and a
- * server stopped part way through leaves the old file, where writing in place left it cut off.
- */
-export const writeFileWhole = async (file, data, encoding) => {
-  const temporary = path.join(
-    path.dirname(file),
-    `.${path.basename(file)}.writing-${crypto.randomUUID()}`,
-  )
+// What a save is about to change in its folder, written before it changes anything. See writeDocument.
+const JOURNAL = '.save-journal'
+
+// A folder's list of names flushed to the disk, as a file's bytes are by its handle's `sync()`. Not
+// every system lets a folder be opened (Windows does not); there it is left to the system.
+const syncFolder = async (dir) => {
+  let handle
   try {
-    await fs.writeFile(temporary, data, encoding)
-    await fs.rename(temporary, file)
-  } catch (error) {
-    await fs.rm(temporary, { force: true })
-    throw error
+    handle = await fs.open(dir, 'r')
+    await handle.sync()
+  } catch {
+    // What the system will flush in its own time.
+  } finally {
+    await handle?.close()
   }
 }
 
@@ -85,6 +84,85 @@ const removeLeftovers = async (dir) => {
     if (WRITING.test(entry)) {
       await fs.rm(path.join(dir, entry), { force: true })
     }
+  }
+}
+
+// A path the journal names, as a path inside the document's folder, or null for one that is not.
+const inside = (dir, relative) => {
+  if (typeof relative !== 'string') return null
+  const base = path.resolve(dir)
+  const full = path.resolve(base, relative)
+  return full.startsWith(base + path.sep) ? full : null
+}
+
+// Whether every file the journal names is still under its own name, or already in place, with the
+// bytes the journal gives for it. A save flushes its files and its journal together, so a computer
+// that lost power can leave a journal on the disk without all of its files; nothing was renamed
+// before they all were, and the folder is the save before it.
+const canFinish = async (dir, journal) => {
+  if (!journal || !Array.isArray(journal.renames) || !Array.isArray(journal.remove)) return false
+  for (const entry of journal.renames) {
+    const temporary = inside(dir, entry?.from)
+    const target = inside(dir, entry?.to)
+    if (!temporary || !target || !WRITING.test(path.basename(temporary))) return false
+    const bytes =
+      (await fs.readFile(temporary).catch(() => null)) ??
+      (await fs.readFile(target).catch(() => null))
+    if (!bytes || sha256(bytes) !== entry.sha256) return false
+  }
+  return journal.remove.every((entry) => inside(dir, entry))
+}
+
+// The renames and the removals, and only then the journal deleted: a server stopped part way through
+// leaves the journal to finish it. None of it is flushed. The file systems a computer runs on - ext4,
+// xfs, btrfs, NTFS, APFS - put changes to a folder's names on the disk in the order they were made,
+// so after a loss of power the journal is still there for any rename that is not; and a journal
+// whose renames all were finishes again without changing anything.
+const finishSave = async (dir, journal) => {
+  for (const { from, to } of journal.renames) {
+    try {
+      await fs.rename(inside(dir, from), inside(dir, to))
+    } catch (error) {
+      // Renamed already, by the save this journal records, before it was stopped.
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  for (const entry of journal.remove) {
+    await fs.rm(inside(dir, entry), { force: true })
+  }
+  await fs.rm(path.join(dir, JOURNAL), { force: true })
+}
+
+// Finishes the save a journal left in the folder records. Called, one at a time with the document's
+// saves and loads, before any load, any save, and when the server starts.
+const finishJournal = async (dir) => {
+  const file = path.join(dir, JOURNAL)
+  let journal = null
+  try {
+    journal = JSON.parse(await fs.readFile(file, 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+  }
+  if (await canFinish(dir, journal)) {
+    await finishSave(dir, journal)
+    return
+  }
+  // A journal cut short, or whose files are not as it gives them: not all on the disk, as a loss of
+  // power leaves them before anything is renamed - or changed by hand since. The folder is left as it
+  // is; the save's own files are leftovers.
+  await fs.rm(file, { force: true })
+}
+
+// For a reader that does not wait for the document's saves: a journal in the folder is finished
+// first, behind the save that may be writing it.
+const finishJournalQueued = async (dir) => {
+  if (
+    await fs.access(path.join(dir, JOURNAL)).then(
+      () => true,
+      () => false,
+    )
+  ) {
+    await oneAtATime(dir, () => finishJournal(dir))
   }
 }
 
@@ -116,46 +194,79 @@ export const isDocumentFolder = async (dataDir, name) => {
   }
 }
 
-const writeChecksums = async (dir) => {
-  const lines = []
+/**
+ * `checksums.txt` as the folder will be once a save is done: every file in it but itself and the
+ * save's own, with the sha256 of the bytes the save writes for a file it replaces, and without the
+ * pictures it drops. Written with the save's other files, so it changes with them.
+ */
+const checksumsFor = async (dir, replaced, dropped) => {
+  const hashes = new Map()
   const walk = async (current, prefix) => {
-    for (const entry of (await fs.readdir(current, { withFileTypes: true })).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    )) {
-      if (entry.name === CHECKSUM_FILE || WRITING.test(entry.name)) {
+    for (const entry of await fs.readdir(current, { withFileTypes: true })) {
+      if (entry.name === CHECKSUM_FILE || entry.name === JOURNAL || WRITING.test(entry.name)) {
         continue
       }
       const full = path.join(current, entry.name)
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
         await walk(full, relative)
-      } else {
-        lines.push(`${sha256(await fs.readFile(full))}  ${relative}`)
+      } else if (!replaced.has(relative) && !dropped.has(relative)) {
+        hashes.set(relative, sha256(await fs.readFile(full)))
       }
     }
   }
   await walk(dir, '')
+  for (const [relative, hash] of replaced) {
+    hashes.set(relative, hash)
+  }
+  // In the order of a walk through the folder, each folder's names sorted.
+  const order = (a, b) => {
+    const x = a.split('/')
+    const y = b.split('/')
+    let i = 0
+    while (i < x.length && x[i] === y[i]) i += 1
+    return (x[i] ?? '').localeCompare(y[i] ?? '')
+  }
+  const lines = [...hashes.keys()].sort(order).map((relative) => `${hashes.get(relative)}  ${relative}`)
   // sha256sum format, so it can be checked with the standard tool and not only by this application
-  await writeFileWhole(path.join(dir, CHECKSUM_FILE), `${lines.join('\n')}\n`, 'utf8')
+  return `${lines.join('\n')}\n`
 }
 
 /**
  * @param {Array<{name: string, type: string, sha256?: string, data?: string}>} assets
  *   `data` is base64 and may be omitted when the folder already holds that file unchanged.
  *
- * Each file is written whole (`writeFileWhole`), in an order that leaves the folder usable wherever a
- * save stops: the pictures first, so the new `document.html` never points at one not there yet; then
- * `document.html` and `settings.json`; then the pictures nothing uses any more are removed, so the old
- * `document.html` never points at one already gone; then `checksums.txt`, over what is there.
+ * A save is one change to its folder: a server stopped at any point of it - killed, or on a computer
+ * that lost power - leaves the folder as the save before it or as this one, never some files of each.
+ * Each file used to be replaced whole but one after another, so a server stopped between two of them
+ * left the new text with the old `settings.json`, or a new picture beside the old text, and a
+ * `checksums.txt` that no longer matched; the next save then took the folder as it found it.
+ *
+ * So a save first writes every file it changes - the pictures that changed, `document.html`,
+ * `settings.json`, `checksums.txt` - under a name of its own beside it (`.document.html.writing-<id>`),
+ * then its journal, `.save-journal`: each of those files with the name it is to take and its sha256,
+ * and the pictures nothing uses any more. All of it is flushed to the disk. Only then are the files
+ * renamed into place and the pictures removed, and the journal deleted. Stopped before the journal is
+ * whole, the save has changed nothing a reader opens, and its files are leftovers; stopped after, the
+ * journal finishes it before the next load or save of the document, or when the server starts
+ * (`recoverDocuments`). The folder keeps the plain files of adr/0005, under their own names.
  */
 export const writeDocument = (dataDir, name, payload, assets = []) =>
   oneAtATime(documentDir(dataDir, name), async () => {
     const dir = documentDir(dataDir, name)
     const assetsDir = path.join(dir, ASSETS_DIR)
     await fs.mkdir(assetsDir, { recursive: true })
+    await finishJournal(dir)
     await removeLeftovers(dir)
     await removeLeftovers(assetsDir)
 
+    // The pictures this save changes, by the file each replaces. A picture is compared with what the
+    // folder holds, or with what this save gives an earlier picture whose name makes the same safe one.
+    const changed = new Map()
+    const currentOf = async (file) => {
+      const bytes = changed.get(file) ?? (await fs.readFile(file).catch(() => null))
+      return bytes && { sha256: sha256(bytes), length: bytes.length }
+    }
     const written = []
     const missing = []
     const keep = new Set()
@@ -166,34 +277,28 @@ export const writeDocument = (dataDir, name, payload, assets = []) =>
       if (asset.data) {
         const bytes = Buffer.from(asset.data, 'base64')
         // Only rewrite when the bytes actually differ, so an unchanged image survives autosave untouched.
-        let current = null
-        try {
-          current = await fs.readFile(target)
-        } catch {}
-        if (!current || sha256(current) !== sha256(bytes)) {
-          await writeFileWhole(target, bytes)
+        if ((await currentOf(target))?.sha256 !== sha256(bytes)) {
+          changed.set(target, bytes)
         }
         written.push({ name: filename, type: asset.type, sha256: sha256(bytes), length: bytes.length })
         continue
       }
-      try {
-        const current = await fs.readFile(target)
+      const current = await currentOf(target)
+      if (current) {
         written.push({
           name: filename,
           type: asset.type,
-          sha256: sha256(current),
+          sha256: current.sha256,
           length: current.length,
         })
-      } catch {
+      } else {
         missing.push(filename)
       }
     }
 
     // Laid out so a person can read and edit it; only the gaps between blocks are touched.
     const html = Buffer.from(formatHtml(payload.html), 'utf8')
-    await writeFileWhole(path.join(dir, DOCUMENT_FILE), html)
-    await writeFileWhole(
-      path.join(dir, SETTINGS_FILE),
+    const settings = Buffer.from(
       `${JSON.stringify(
         {
           id: payload.id,
@@ -213,21 +318,68 @@ export const writeDocument = (dataDir, name, payload, assets = []) =>
       )}\n`,
       'utf8',
     )
-
+    const relative = (file) => path.relative(dir, file).split(path.sep).join('/')
+    const files = new Map([
+      ...changed,
+      [path.join(dir, DOCUMENT_FILE), html],
+      [path.join(dir, SETTINGS_FILE), settings],
+    ])
     // Images the document no longer uses are dropped, or the folder grows forever.
-    for (const entry of await fs.readdir(assetsDir).catch(() => [])) {
-      if (!keep.has(entry)) {
-        await fs.rm(path.join(assetsDir, entry), { force: true })
-      }
-    }
+    const remove = (await fs.readdir(assetsDir).catch(() => []))
+      .filter((entry) => !keep.has(entry) && !WRITING.test(entry))
+      .map((entry) => `${ASSETS_DIR}/${entry}`)
+    const replaced = new Map([...files].map(([file, bytes]) => [relative(file), sha256(bytes)]))
+    files.set(
+      path.join(dir, CHECKSUM_FILE),
+      Buffer.from(await checksumsFor(dir, replaced, new Set(remove)), 'utf8'),
+    )
 
-    await writeChecksums(dir)
+    const journal = { renames: [], remove }
+    const handles = []
+    const own = []
+    let whole = false
+    try {
+      for (const [file, bytes] of files) {
+        const temporary = temporaryFor(file)
+        own.push(temporary)
+        const handle = await fs.open(temporary, 'wx')
+        handles.push(handle)
+        await handle.writeFile(bytes)
+        journal.renames.push({ from: relative(temporary), to: relative(file), sha256: sha256(bytes) })
+      }
+      own.push(path.join(dir, JOURNAL))
+      const handle = await fs.open(path.join(dir, JOURNAL), 'w')
+      handles.push(handle)
+      await handle.writeFile(`${JSON.stringify(journal, null, 2)}\n`, 'utf8')
+      whole = true
+      // Flushed together: a flush waits for the file system to commit - measured here at 5 to 800 ms
+      // while other programs wrote - and flushes asked for at once share a commit. The journal may
+      // reach the disk before a file it names; it is then not finished (canFinish).
+      await Promise.all([
+        ...handles.map((each) => each.sync()),
+        syncFolder(dir),
+        changed.size ? syncFolder(assetsDir) : null,
+      ])
+    } catch (error) {
+      // A save that failed before its journal was whole - a full disk - takes its files away again and
+      // leaves the folder as it was. One whose journal is whole is finished by what comes next, if its
+      // files are on the disk as the journal gives them.
+      if (!whole) {
+        await Promise.all(handles.splice(0).map((each) => each.close()))
+        await Promise.all(own.map((file) => fs.rm(file, { force: true })))
+      }
+      throw error
+    } finally {
+      await Promise.all(handles.map((each) => each.close()))
+    }
+    await finishSave(dir, journal)
     return { assets: written, missing, documentSha256: sha256(html) }
   })
 
 export const readDocumentFolder = (dataDir, name) =>
   oneAtATime(documentDir(dataDir, name), async () => {
     const dir = documentDir(dataDir, name)
+    await finishJournal(dir)
     // Hashed as the bytes on disk, before any decoding, so it matches `checksums.txt` - and a file
     // edited by hand since the last save shows a different one.
     const bytes = await fs.readFile(path.join(dir, DOCUMENT_FILE))
@@ -250,6 +402,7 @@ export const readDocumentFolder = (dataDir, name) =>
   })
 
 export const readDocumentAsset = async (dataDir, name, assetName) => {
+  await finishJournalQueued(documentDir(dataDir, name))
   const file = path.join(documentDir(dataDir, name), ASSETS_DIR, safeAssetName(assetName))
   try {
     return { data: await fs.readFile(file), name: safeAssetName(assetName) }
@@ -270,7 +423,12 @@ export const removeDocument = (dataDir, name) =>
 export const listDocuments = async (dataDir) => {
   const documents = []
   for (const entry of await fs.readdir(dataDir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !(await isDocumentFolder(dataDir, entry.name))) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    // A document's first save, stopped part way, has no document.html until its journal is finished.
+    await finishJournalQueued(documentDir(dataDir, entry.name))
+    if (!(await isDocumentFolder(dataDir, entry.name))) {
       continue
     }
     const settings =
@@ -284,4 +442,23 @@ export const listDocuments = async (dataDir) => {
   }
   documents.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt))
   return documents
+}
+
+/**
+ * Run when the server starts, before it answers anything: in every document's folder, finishes the
+ * save a journal records, and removes the files of a save stopped before it wrote its journal - left
+ * by a server that was killed, or by a computer that lost power.
+ */
+export const recoverDocuments = async (dataDir) => {
+  for (const entry of await fs.readdir(dataDir, { withFileTypes: true }).catch(() => [])) {
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const dir = documentDir(dataDir, entry.name)
+    await oneAtATime(dir, async () => {
+      await finishJournal(dir)
+      await removeLeftovers(dir)
+      await removeLeftovers(path.join(dir, ASSETS_DIR))
+    })
+  }
 }
