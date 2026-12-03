@@ -1,3 +1,7 @@
+### The Test Plan Names The Zoom Gates
+
+- `Recorded By The Test Track`: section 3 gains rows for `zoom-pages-like-100` and `zoom-route`. The fault `zoom-route` was made for - the pages depending on the way the zoom got there - is recorded there as fixed by perf-layout 32: a list bullet placed from lengths read at the zoom and kept after it. `tests/TEST-PLAN.md`.
+
 ### The Pages Are Tested Not To Depend On The Way The Zoom Got There
 
 - `Found While Checking The Zoom Fixes`: a solve starts from the breaks it already has and can settle on another layout that is also consistent. On the thesis copy, 120 per cent and back to 100 left 62 breaks moved and a sheet more than a fresh 100 per cent, the layout print agrees with; Open Document... of the same document kept them; only a reload brought the first layout back. A document opened while the page was already at 110 per cent came out otherwise again.

@@ -584,6 +584,8 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Requirement | Unit | E2E | Drive |
 |---|---|---|---|
 | Each sheet starts at the same line as its PDF page, on a real thesis (97 sheets) as on tesis4 | - | pagination-pdf-parity | magic, writer's document |
+| At 80, 90, 110, 120, 130 per cent and auto width a document pages as at 100: the same breaks and sheets, no line outside a column | - | zoom-pages-like-100 | UI (status bar zoom buttons), writer's document |
+| The pages do not depend on the way the zoom got there: 120 and back, Open Document... again, a document opened at 110 or 120 | - | zoom-route | UI (status bar zoom buttons), writer's document; the fault fixed by perf-layout 32 (2026-12-02): a list bullet placed from lengths read at the zoom and kept after it, which moved breaks |
 | Formulas do not add a page to the export | - | math-export-parity | UI |
 | PDF Bookmarks writes `/Outlines` and `/PageLabels`, refuses a mismatched PDF | pdf-outline | pdf-bookmarks | magic |
 | The export goes through the product's own print path | - | **none**: every PDF test prints the print iframe's `srcdoc` itself with `Page.printToPDF` | - |
