@@ -1,3 +1,14 @@
+### Page Settings Buttons Read Cancel And Confirm
+
+- `Found By The Test Track`: the Page Settings dialog (the Margins button, and Custom Size in the Size list) showed its two buttons as "base.cancel" and "base.confirm": they asked for translations no locale has, since `6af18f2`. They now use the dialog-wide words: `dialog.cancel`, which every locale has and which the app's confirm dialogs already use, and `dialog.confirm`, added beside it in English, Chinese, Italian and Russian with each file's own word for Confirm (the Tibetan file already had it). `src/components/page-options.vue`, `src/locales/*.json`.
+- `Found Next To It`: the message for a file over the size limit asked for `file.limitSize`, a translation no locale has, so it showed that name instead of a sentence; every locale has the same sentence, with the same file name and size, as `file.limit`, which nothing used. It now asks for `file.limit`: "File "x" exceeds the limit of 100MB". The same message in the Signature and Stamp dialogs. `src/extensions/file/index.js`, `src/components/dialog/signature.vue`, `src/components/dialog/stamp.vue`.
+- `What The Writer Sees`: Page Settings ends with Cancel and Confirm. A file too large for Insert > File is refused with a sentence that names it and the limit.
+- `Test script`: `tests/e2e/page-setup.cdp.mjs`, test-track's, committed with this fix. Before the fix 45 of its 46 checks pass, the one failing on the buttons' text; after, all 46, three runs of three. Run with it, still green: `sections-same-paper-export` (11) and the unit tests (304).
+
+  ```bash
+  npm run test:e2e:page-setup
+  ```
+
 ### A Document Loaded While It Is Being Saved Comes Back Whole
 
 - `Found While Measuring`: the storage server wrote each file of a save in place. `fs.writeFile` empties a file and then writes it 512 KiB at a time, and nothing made a load of the same document wait for a save. On a copy of the writer's thesis, of 128 loads made while it was being saved, 24 came back empty and 2 cut off after the first 512 KiB. The editor refuses an empty document, but it opens a cut one as if it were whole - and after one edit, autosave wrote the cut document over the whole one on the server five minutes later. Opening a document in a second tab, on a second computer or after a reload, at the moment of a save, was enough.

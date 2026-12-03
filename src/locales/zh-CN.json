@@ -1016,7 +1016,8 @@
     "languageHint": "文档所使用的语言，形如 en-US 或 id-ID。它会写入导出的文件，供屏幕阅读器读取。"
   },
   "dialog": {
-    "cancel": "取消"
+    "cancel": "取消",
+    "confirm": "确定"
   },
   "copy": {
     "notSupported": "当前浏览器不支持复制功能",

@@ -760,6 +760,7 @@
     "second": "{n} secondi"
   },
   "dialog": {
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "confirm": "Conferma"
   }
 }

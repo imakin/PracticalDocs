@@ -2,8 +2,8 @@
   <modal
     :visible="visible"
     width="450px"
-    :confirm-btn="t('base.confirm')"
-    :cancel-btn="t('base.cancel')"
+    :confirm-btn="t('dialog.confirm')"
+    :cancel-btn="t('dialog.cancel')"
     @close="emits('close')"
     @confirm="onConfirm"
   >

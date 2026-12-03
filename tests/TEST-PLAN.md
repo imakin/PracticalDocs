@@ -565,7 +565,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Same paper, different margins: no named `@page`, no blank page | - | sections-same-paper-export | UI |
 | Columns on a portrait page in a mixed document are that page's width | - | column-divider Case D | mixed |
 | `sectionInsets` keeps line breaks equal on screen and in print | **none** | - | - |
-| Margins, Size and Orientation chosen through their dialogs on a one-section document | - | sections-same-paper-export uses Margins > Narrow only | - |
+| Margins and Size through the Page Settings dialog and the Size list on a one-section document: every sheet's paper and four margins, and after a save and an open | - | page-setup (test-track-7 01, uncommitted; **red** on the dialog's button labels, section 5); Orientation **none** | UI |
 
 ### Page numbers
 
@@ -771,7 +771,7 @@ assignment `localStorage.setItem('a', '1')` stored nothing, no junk key appeared
 **Since rewritten to drive the real controls** (2026-12-02): page-number-section, page-number-persistence,
 markdown-styles-persist, table-caption-removal and cell-borders (the batch of that day); profile-save,
 document-stylesheet and autosave-blank-guard (`cc73bff`, `ad8827b`, `5217f2a`); profiles-dialog
-(test-track-6 01, uncommitted: by hand on the harness, and with Save Profile broken the old version
+(`99e0887`: by hand on the harness, and with Save Profile broken the old version
 stayed green). Of the list below, the Open dialog clicked with `element.click()`, the PDF tests'
 own printing and the seven tests that remove the app's messages remain.
 
@@ -876,6 +876,10 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
 
 Found while reading and running the tests. None of these is fixed; each wants the writer's word first.
 
+- **The Page Settings dialog's buttons read "base.cancel" and "base.confirm"** (2026-12-02): the dialog the
+  Margins button and the Size list's Custom open (`src/components/page-options.vue`) labels its buttons
+  `t('base.confirm')` and `t('base.cancel')`, and no locale has either key, so the writer sees the key
+  names. Since `6af18f2`. `dialog.cancel` exists; there is no dialog-wide "Confirm". `page-setup` holds it.
 - **Two page-break changes in a row take the editor off the page** (2026-12-02, at HEAD `207c296` and
   after the perf set). On a copy of the writer's thesis: a page break clicked (it is an atom, so the
   click selects it) and deleted or cut, then a page break put in anywhere, by the Page tab's Page Break
@@ -1083,7 +1087,7 @@ still touch the writer's work.
     requirement (4.2): page-number-section and page-number-persistence (the Page Numbers panel, Save,
     the Open dialog), markdown-styles-persist (the real Save), table-caption-removal and cell-borders (a
     real save and open), profile-save (the Profiles dialog), profiles-dialog (mouse clicks). **Written**
-    for all eight (4.2); profiles-dialog is test-track-6 01, uncommitted. Left: the Open dialog clicked
+    for all eight (4.2); profiles-dialog is `99e0887`. Left: the Open dialog clicked
     with `element.click()` in four tests, the PDF tests' own printing, and the seven tests that remove
     the app's messages.
 14. *Smoke tests for what moved off the CDN* (STATE.md item 3): audio and video, flowchart, PlantUML,
@@ -1094,4 +1098,5 @@ still touch the writer's work.
     the Insert tab, table insert/merge/split, the Margins and Size dialogs on a one-section document,
     search and replace, undo and redo by their buttons. **Written** for footnotes, the caption dialog,
     pictures through the Insert tab and the table operations (2f), and search and replace and undo and
-    redo (`3032b20`, `2946ef8`); the Margins and Size dialogs on a one-section document wait.
+    redo (`3032b20`, `2946ef8`), and the Margins and Size dialogs on a one-section document (`page-setup`,
+    test-track-7 01, uncommitted; red on the dialog's button labels until they are words).
