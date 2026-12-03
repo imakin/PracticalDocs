@@ -676,6 +676,9 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | `storage-server/documents.js` (asset pruning, `checksums.txt`) | storage-documents | - | - |
 | New Document, Open from local file | - | test-comprehensive-e2e, document-checksum | UI |
 | A change stays unsaved until a save writes it; a refused save is tried again by autosave; Open Document..., New Document and leaving the page ask while changes are unsaved | - | unsaved-changes | UI, but the autosave interval is set in code (4.2) |
+| A file from this computer opened over unsaved changes asks first; a broken file changes nothing; the Local Storage destination is a save | document-file | local-file-open | UI (the file chooser answered through CDP) |
+| With the classic toolbar: Save, Ctrl+S, Open Document..., New Document and a file from this computer, and their questions | - | classic-toolbar-save | UI |
+| Closing the tab asks while there are unsaved changes or a save is under way, and only then | - | close-tab-unsaved | UI (the tab closed with `Page.close`, the question answered through CDP) |
 
 ### Other controls
 
@@ -823,6 +826,17 @@ checked once by the test track, by hand on a private stack (verdict of capitaliz
 
 ### 4.3 Checks that cannot fail, or fail for the wrong reason
 
+- `pagination-geometry` "changing the bottom margin repaginates" (fixed by test-track-8, 2026-12-02):
+  on the thesis copy it failed with 1360 lines in the band on a page that came out right. It changed
+  the margin and measured after a fixed 3 s, but the engine waits 2 s before it solves and then
+  solves again to confirm (adr 0027), and the last solve ended about 6.5 s after the change
+  (perf-layout's diagnosis). On 6beebea the same test also failed two checks after opening, its fixed
+  6 s wait being shorter than the opening. It now waits, after opening, typing, undo and each margin
+  change, for a solve newer than the one before and then for three still reads a second apart.
+  Waiting showed a second fault in the check: it measured lines against the sheets as drawn, which an
+  engine that never solves again keeps drawing with the old margin, so it passed (0 lines in the band)
+  on a copy whose page watcher no longer passes margin changes to the engine. It now also asks for the
+  new solve and for sheets drawn with the new margin, and is red on that copy.
 - `markdown-block` "the block carries no panel at all": counts `.pdoc-markdown-panel`, a class that
   exists nowhere in `src/` (grep), so the count is always 0.
 - `markdown-block` "converting a block with no text is refused": passes when the contents block was
@@ -886,21 +900,29 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
 - **The autosave interval has no control.** Five minutes, from the editor's options; no control and no
   pinned setting change it, so a test that waits for autosave either waits five minutes or reaches into
   the options (the exception in 4.2). The real interval is not under any test.
-- **A file on this computer.** Saving to a file on this computer and opening one from it clear the
-  unsaved changes (capitalize-4/05 keeps that); no test drives either with unsaved changes, nor checks
-  the question before opening a file over unsaved work.
-- **The classic toolbar.** Every save and open test runs with the ribbon. The classic toolbar has no
-  save or open controls of its own - the save status popup is the same - but only
-  `open-dialog-every-tab` runs with it, and only for Open Document...; Save, New Document and the
-  questions about unsaved changes are not driven there.
-- **Closing the tab, and the browser's own window.** `unsaved-changes` reloads the page; it does not
-  close the tab or the window, and its "leave site?" question is seen through CDP in a headless browser,
-  not on screen.
+- **A file on this computer.** Opening one over unsaved changes, its question, a broken file and the
+  status after it are driven by `local-file-open` (test-track-8). Saving to one is not: the editor has no
+  control for it - "Save to JSON" was dropped from the toolbar, and `saveDocumentFile` is reachable only
+  through the editor's API - so no test through the UI can reach it. The Save Destination "Local
+  Storage" saves into the browser, not a file; `local-file-open` drives that.
+- **The classic toolbar.** Closed by `classic-toolbar-save` (test-track-8): with the classic toolbar,
+  Save, Ctrl+S, Open Document... and New Document with their questions, a file from this computer, and
+  Save with another classic menu shown.
+- **Closing the tab.** Closed as far as a headless browser shows it, by `close-tab-unsaved`
+  (test-track-8): tabs of the test's own are closed with CDP's `Page.close`, which runs the page's
+  `beforeunload`; the "leave site?" question is seen as a CDP event and answered "stay" or "leave"
+  through CDP. Not tested: closing the whole window, and the question as a window on screen.
 
 ## 5. What looked wrong in the app
 
 Found while reading and running the tests. None of these is fixed; each wants the writer's word first.
 
+- **After an unforced break the screen keeps a block's top margin, which print drops** (2026-12-02):
+  `pagination-pdf-parity` on `tesis-tes` is red on "page 4 starts at the same line on screen and in
+  the PDF", the same on 6beebea and with every perf patch since (output identical). perf-layout traced
+  it to the engine, not the test: the screen keeps the top margin of a block after an unforced break,
+  print drops it, and so the screen and the PDF start page 4 at different lines. A known engine
+  difference, for the writer; the test is left as it is.
 - **The Page Settings dialog's buttons read "base.cancel" and "base.confirm"** (2026-12-02): the dialog the
   Margins button and the Size list's Custom open (`src/components/page-options.vue`) labels its buttons
   `t('base.confirm')` and `t('base.cancel')`, and no locale has either key, so the writer sees the key

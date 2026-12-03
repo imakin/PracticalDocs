@@ -1,3 +1,9 @@
+### The Test Plan Records The Saving Gaps As Closed, And Two Known Results
+
+- `Recorded By The Test Track`: section 3 gains rows for `local-file-open`, `classic-toolbar-save` and `close-tab-unsaved`; section 4.6 says what each closes and what stays open (saving to a file on this computer has no control in the editor; closing the whole window and the question as a window on screen are not tested headless; the autosave interval still has no control).
+- `pagination-geometry`: section 4.3 records why its margin check failed on the thesis - a fixed wait, and a check that could not see an engine that never solved again - and that both are fixed.
+- `A Known Engine Difference`: section 5 records `pagination-pdf-parity`'s red check on `tesis-tes` ("page 4 starts at the same line on screen and in the PDF") as the engine's, for the writer: the screen keeps a block's top margin after an unforced break, which print drops. The test is left as it is. `tests/TEST-PLAN.md`.
+
 ### pagination-geometry Waits For The Layout Instead Of A Fixed Time
 
 - `Found By perf-layout`: "changing the bottom margin repaginates" failed on the thesis copy with 1360 lines in the band, on a page that came out right. The test changed the margin and measured 3 seconds later, but the engine waits 2 seconds before it solves and then solves again to confirm, and its last solve ended about 6.5 seconds after the change. On 6beebea the same test also failed two checks after opening (829 lines in the band, an idle page still drawing frames): its fixed 6-second wait was shorter than the opening.
