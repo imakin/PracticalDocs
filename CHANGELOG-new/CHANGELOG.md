@@ -1,3 +1,10 @@
+### A Cropped Picture Is The Size Of Its Box
+
+- `Found By The Test Track`: a cropped picture came out up to two pixels shorter than the box drawn on it: 473x295 drawn, 473x293 applied. The crop was saved at the picture's own resolution, and the cropper cut the height it worked out to whole pixels (170.88 to 170). The picture is drawn with the proportions of its pixels, so the lost fraction showed as two pixels on screen. `src/utils/image-cropper.js`.
+- `What The Writer Sees`: the cropped picture is the box, to the pixel.
+- `Changed`: a picture shown larger than its own pixels is cropped at the size it is shown at, so its file is larger than before. A picture with more pixels than it is shown at keeps its resolution.
+- `Checked`: by mouse, with the box's corner dragged in by 80x50. A 320x200 picture shown at 553x345: 473x293 before the fix, 473x295 after (473x295 pixels). A 1600x1000 picture shown at 553x345: 473x295 after, at 1369x854 pixels. The test track's `image-crop` gives exact sizes on the fix, where it allowed 3 px.
+
 ### One Click Selects A Picture That Ctrl+Z Brought Back
 
 - `Found By The Test Track`: after Ctrl+Z brought back a cropped picture, the first click on it showed no bubble and left a caret beside it; a second click selected it. Ctrl+Z leaves the picture it restores already selected. A click selecting it again then changed nothing, so the editor did not set the page's selection again, and the caret the browser had put down for the click was read back as the selection. The press on a picture no longer lets the browser place that caret. `src/extensions/image/node-view.vue`.

@@ -83,36 +83,41 @@ export class ImageCropper {
 
   getExportSize(
     selection = this.getSelection(),
-    { fallbackWidth = 0, fallbackHeight = 0, fallbackImage = null } = {},
+    { fallbackWidth = 0, fallbackImage = null } = {},
   ) {
     const renderedWidth =
       this.image?.getBoundingClientRect?.().width ||
       this.image?.clientWidth ||
       Number(fallbackWidth) ||
       0
-    const renderedHeight =
-      this.image?.getBoundingClientRect?.().height ||
-      this.image?.clientHeight ||
-      Number(fallbackHeight) ||
-      0
     const naturalWidth = Number(
       this.image?.naturalWidth || fallbackImage?.naturalWidth || renderedWidth,
     )
-    const naturalHeight = Number(
-      this.image?.naturalHeight ||
-        fallbackImage?.naturalHeight ||
-        renderedHeight,
-    )
-    const scaleX =
-      renderedWidth > 0 && naturalWidth > 0 ? naturalWidth / renderedWidth : 1
-    const scaleY =
-      renderedHeight > 0 && naturalHeight > 0
-        ? naturalHeight / renderedHeight
+    /**
+     * The cropped picture in the pixels of the picture it is cut from, and never fewer than the box
+     * has on screen: its height follows from its width and the box's proportions, rounded.
+     *
+     * A cropped picture is drawn at the box's width, with the height its own proportions give it, and
+     * that height is what the document keeps. So the proportions must be the box's. They were not:
+     * the size was taken from the picture's pixels, and cropperjs worked the height out again from the
+     * width and cut it to whole pixels - a 473x295 box on a 320x200 picture shown at 553x345 became
+     * 274x170 pixels, drawn 473x293. Rounding where cropperjs cut puts it within half a pixel of the
+     * box, if the picture has at least as many pixels as the box shows; a picture shown larger than it
+     * is is therefore cropped at the size it is shown at.
+     */
+    const scale =
+      renderedWidth > 0 && naturalWidth > 0
+        ? Math.max(1, naturalWidth / renderedWidth)
         : 1
-
+    const boxWidth = Number(selection?.width || 0)
+    const boxHeight = Number(selection?.height || 0)
+    const width = Math.max(1, Math.round(boxWidth * scale))
     return {
-      width: Math.max(1, Math.round(Number(selection?.width || 0) * scaleX)),
-      height: Math.max(1, Math.round(Number(selection?.height || 0) * scaleY)),
+      width,
+      height: Math.max(
+        1,
+        Math.round(boxWidth > 0 ? (width * boxHeight) / boxWidth : boxHeight),
+      ),
     }
   }
 
@@ -124,6 +129,14 @@ export class ImageCropper {
       Number(options.width) > 0 && Number(options.height) > 0
         ? options
         : this.getExportSize(selection, options)
-    return selection.$toCanvas({ width, height })
+    // cropperjs takes the width and works the height out from the box's proportions, and a canvas
+    // keeps whole pixels only, so 170.88 became 170. The canvas is given the rounded height before
+    // anything is drawn on it; what cropperjs then draws is the box, scaled to the width.
+    return selection.$toCanvas({
+      width,
+      beforeDraw: (context, canvas) => {
+        canvas.height = height
+      },
+    })
   }
 }
