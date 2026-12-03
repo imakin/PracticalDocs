@@ -64,6 +64,115 @@ const replay = (start, path) =>
   path.reduce((target, [name, args]) => target[name](...args), start)
 
 /**
+ * An object of every command, as Tiptap builds one, but each command's function made only when it is
+ * first asked for: `wrap(command)` is what Tiptap would have stored under its name, and `extra` what
+ * it spreads in after them (`chain`, `run`). Keys, `in` and spreading answer as for Tiptap's object.
+ */
+const lazyCommands = (rawCommands, wrap, extra = {}) => {
+  const made = new Map()
+  const value = (name) => {
+    if (Object.hasOwn(extra, name)) return extra[name]
+    if (!Object.hasOwn(rawCommands, name)) return undefined
+    if (!made.has(name)) made.set(name, wrap(rawCommands[name]))
+    return made.get(name)
+  }
+  const has = (name) =>
+    typeof name === 'string' &&
+    (Object.hasOwn(extra, name) || Object.hasOwn(rawCommands, name))
+  // Anything that is not a command - `toString`, a symbol - is answered by a plain object, as it is
+  // for Tiptap's.
+  return new Proxy(
+    {},
+    {
+      get: (target, name) => (has(name) ? value(name) : Reflect.get(target, name)),
+      has: (target, name) => has(name) || Reflect.has(target, name),
+      ownKeys: () => [
+        ...new Set([...Object.keys(rawCommands), ...Object.keys(extra)]),
+      ],
+      getOwnPropertyDescriptor: (target, name) =>
+        has(name)
+          ? { value: value(name), writable: true, enumerable: true, configurable: true }
+          : undefined,
+    },
+  )
+}
+
+/**
+ * Tiptap's command manager, answering `can()` with the same code, without building every command
+ * of the editor for every question.
+ *
+ * Tiptap's `can()` makes an object holding a function for every command of every extension, its
+ * `chain()` another, and every command run in it builds the object a third time when it spreads its
+ * props, whose `commands` getter makes them all again. The toolbar asks about forty questions after a
+ * typed character, each touching one or two commands; making every command for each of them was most
+ * of what the answers cost: about 45 ms of a character typed in the writer's thesis with the CPU
+ * slowed four times. Here the same functions are made, by the same code, when they are first asked
+ * for. Used for the toolbar's answers only; the editor's own commands are Tiptap's.
+ */
+class SettledCommandManager extends CommandManager {
+  createChain(startTr, shouldDispatch = true) {
+    const { rawCommands, editor, state } = this
+    const { view } = editor
+    const callbacks = []
+    const hasStartTransaction = !!startTr
+    const tr = startTr || state.tr
+    const run = () => {
+      if (
+        !hasStartTransaction &&
+        shouldDispatch &&
+        !tr.getMeta('preventDispatch') &&
+        !this.hasCustomState
+      ) {
+        view.dispatch(tr)
+      }
+      return callbacks.every((callback) => callback === true)
+    }
+    const chain = lazyCommands(
+      rawCommands,
+      (command) =>
+        (...args) => {
+          const props = this.buildProps(tr, shouldDispatch)
+          const callback = command(...args)(props)
+          callbacks.push(callback)
+          return chain
+        },
+      { run },
+    )
+    return chain
+  }
+
+  createCan(startTr) {
+    const { rawCommands, state } = this
+    const tr = startTr || state.tr
+    const props = this.buildProps(tr, false)
+    return lazyCommands(
+      rawCommands,
+      (command) =>
+        (...args) =>
+          command(...args)({ ...props, dispatch: undefined }),
+      { chain: () => this.createChain(tr, false) },
+    )
+  }
+
+  buildProps(tr, shouldDispatch = true) {
+    const props = super.buildProps(tr, shouldDispatch)
+    // Tiptap's getter makes every command each time it is read, and each spread of the props reads it.
+    Object.defineProperty(props, 'commands', {
+      get: () =>
+        lazyCommands(
+          this.rawCommands,
+          (command) =>
+            (...args) =>
+              command(...args)(props),
+        ),
+      enumerable: true,
+      configurable: true,
+    })
+    return props
+  }
+}
+
+/**
  * Whether going from one state to the next can change an answer.
  *
  * Every answer is worked out from the state: its document, its selection, its stored marks, and for
@@ -176,7 +285,7 @@ export const settleEditorReads = (editor) => {
   // made once: a new one collects the commands of every extension again, and doing that for every
   // question was 90 ms of every click in the thesis with the CPU slowed four times.
   const tiptapCan = editor.can.bind(editor)
-  const manager = new CommandManager({ editor, state: editor.view.state })
+  const manager = new SettledCommandManager({ editor, state: editor.view.state })
   const canOn = (state, path) => {
     const before = manager.customState
     manager.customState = state

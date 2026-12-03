@@ -1,3 +1,9 @@
+### A Toolbar Question No Longer Builds Every Command
+
+- `Measured For The Writer`: Tiptap answers a `can()` question by building an object holding a function for every command of every extension - its `can()` one, its `chain()` another, and every command run inside it a third, when it spreads its props and so reads their `commands` getter. The toolbar asks about forty such questions after a typed character, each about one or two commands. On a copy of the writer's thesis that was 45 ms of every character typed with the CPU slowed four times.
+- `Changed`: the toolbar's answers go through a command manager that makes the same functions, by the same code as Tiptap's, when they are first asked for: `can()`, `chain()` and the props' `commands` give objects whose commands are made on first use, and which answer their keys, `in` and a spread as Tiptap's would. Only the toolbar's answers use it; the editor's own commands are Tiptap's. `src/utils/settled-editor-reads.js`.
+- `What The Writer Sees`: the same toolbar; a character typed costs about 30 ms less with the CPU slowed four times.
+
 ### The Numbering Sync Sets Attributes, Not Whole Nodes
 
 - `Measured For The Writer`: the numbers and labels of headings, captions and numbered paragraphs are not stored in the file, so opening a document sets them all, and the sync wrote each block with `setNodeMarkup`. That replaces the block's opening and closing tokens, a change of range, and the plugins that follow every step's ranges through all the steps after it did that for each block against each other block. Opening a copy of the writer's thesis set 1759 blocks; Tiptap's UniqueID alone spent 2.3 s of the opening on them with the CPU slowed four times, and found nothing to do.
