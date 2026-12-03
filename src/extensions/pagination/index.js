@@ -756,7 +756,45 @@ const drawnHeight = (room, scale) => {
 // grew - measured on tesis8ag, headings in the next row predicted 36px lower than they landed.
 const UNPREDICTABLE_ANCESTORS = new Set(['tableCell', 'tableHeader', 'tableRow', 'table'])
 
-const shiftFromAnchor = (view, pos, lineBase, originTop, scale) => {
+/**
+ * The top of the first line measured inside an element, when it lies above the element's own top.
+ *
+ * A line box is the text box grown by half the leading (`collectLines`), and a font whose text box
+ * does not sit in the middle of its line puts the line box a fraction above its element: on the
+ * writer's thesis, half a CSS pixel for a 21px text box in a 28px line. A shift between two blocks
+ * moved everything from the element's top, and a prediction moves a line only within half a screen
+ * pixel above that (`PredictedLayout`). At 100 per cent the first line of every block was exactly on
+ * that edge; at 110 per cent and above it fell outside, so every heading that opens a page stayed
+ * behind in the prediction, and each batch was taken back - 17 rollbacks a solve on the thesis. Starting
+ * the shift at the first line, when it is higher, takes the edge away at every zoom and for every font.
+ *
+ * `lines` are a measurement's lines, in its own order down the page; only those up to a generous line
+ * above the element can be its first.
+ */
+const firstLineTopAbove = (lines, element, top, scale) => {
+  const reach = 64 * scale
+  let low = 0
+  let high = lines.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (lines[middle].base < top - reach) low = middle + 1
+    else high = middle
+  }
+  let highest = top
+  for (
+    let index = low;
+    index < lines.length && lines[index].base <= top;
+    index += 1
+  ) {
+    const line = lines[index]
+    if (line.base < highest && line.block && element.contains(line.block)) {
+      highest = line.base
+    }
+  }
+  return highest
+}
+
+const shiftFromAnchor = (view, pos, lineBase, originTop, scale, lines = []) => {
   try {
     const $pos = view.state.doc.resolve(pos)
     for (let depth = $pos.depth; depth > 0; depth -= 1) {
@@ -771,7 +809,12 @@ const shiftFromAnchor = (view, pos, lineBase, originTop, scale) => {
     if (!(dom instanceof Element)) {
       return { from: lineBase, extra: 0 }
     }
-    const from = Math.min(lineBase, dom.getBoundingClientRect().top - originTop)
+    const top = dom.getBoundingClientRect().top - originTop
+    const from = Math.min(
+      lineBase,
+      top,
+      firstLineTopAbove(lines, dom, top, scale),
+    )
     const previous = dom.previousElementSibling
     if (!previous) {
       return { from, extra: 0 }
@@ -1908,6 +1951,7 @@ class PaginationDriver {
             chosen.base,
             originTop,
             scale,
+            predicted.lines,
           )
           predicted.shift(from, height + extra)
           log.push({ before, from })

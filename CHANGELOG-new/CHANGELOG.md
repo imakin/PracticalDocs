@@ -1,3 +1,9 @@
+### Zooming In No Longer Makes Every Layout Start Over
+
+- `Found While Measuring`: the layout predicts where everything below a page break goes, and checks the prediction against the next measurement. A break between two blocks moved everything from the top of the block after it, and a heading's first line, as the layout measures it, sits half a pixel above its block - exactly the most a prediction allows at 100 per cent zoom, and more than that at 105 per cent and above. There every heading that opens a page was left behind in the prediction, and the layout took back what it had decided and measured again: on a copy of the writer's thesis 39 measurements and 17 take-backs every layout, about 5 seconds, and at 105 and 110 per cent 62 of its 93 page breaks different from 100 per cent, a page more.
+- `Changed`: a shift between two blocks starts at the block's first line when that is higher than the block, at every zoom and for every font. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: at 105 and 110 per cent the same pages as at 100 per cent and as in print; at every zoom a layout of the thesis takes 4 to 9 measurements and about a second, instead of up to 41 and five; at 100 per cent nothing changes.
+
 ### Pages Break As In Print At 80 And 90 Per Cent Zoom
 
 - `Found While Measuring`: the layout makes each line's box from the text's own box plus half the line's leading, and at any zoom but 100 per cent it took the text box at the zoom and the line height without it. At 80 per cent every line was taken to be 5.6 pixels taller than it is: on a copy of the writer's thesis 35 of its 93 page breaks came a line or two earlier than in print, and every layout measured the document 38 times instead of 4. At 110 per cent the lines came out too short, and the layout stopped at its 65th break, leaving the rest of the document running through the margins and the gaps between pages. The auto-width button's zoom is a zoom like any other.
