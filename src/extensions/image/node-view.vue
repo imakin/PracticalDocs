@@ -560,8 +560,13 @@ const handleImageCropTransaction = async ({ transaction }) => {
   const cropAction = transaction.getMeta('imageCrop')
   if (cropAction?.pos === getNodePos()) {
     if (cropAction.action === 'toggle') {
+      // The crop bubble's one button sends this toggle, and while a crop runs that button reads
+      // Apply Crop - nothing else sends it. So a toggle during a crop applies the box, as a
+      // double-click on it does; it used to leave the crop and drop the box. A box left as it
+      // was simply closes (`applyCrop`), and leaving a crop without applying it is still a
+      // click outside the picture.
       if (isCropping) {
-        exitCropping()
+        await applyCrop()
       } else {
         await startCropping()
       }

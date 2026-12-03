@@ -1,3 +1,9 @@
+### Apply Crop Applies The Crop
+
+- `Found By The Test Track`: while a crop was running, the picture's bubble offered Apply Crop, but the button sent the same toggle as Crop Image, and the picture's view answered a toggle during a crop by leaving it. The box the writer had drawn was dropped and the picture stayed as it was. Only a double-click on the box applied it. `src/extensions/image/node-view.vue`.
+- `What The Writer Sees`: Apply Crop crops the picture to the box, as a double-click on the box does. With the box left as it was, Apply Crop just closes the crop. A click outside the picture still leaves the crop without changing anything.
+- `Checked`: by mouse, on a copy of the thesis, the box's corner dragged in by 80x50 px (495x253 to 415x203). Before the fix, Apply Crop left the picture unchanged in 2 of 2 runs, and a double-click applied it in 2 of 2. After it, Apply Crop gave a 415x203 picture with a new source in 2 of 2, as did a double-click. Apply Crop on an untouched box left the picture unchanged, and so did a click on a paragraph during a crop. No errors.
+
 ### An Edit In Front Of Figures No Longer Takes The Editor Down
 
 - `Found By The Test Track`: in the thesis, two page-break edits in a row - a break added with the Page tab's Page Break button and then deleted, or one cut with Ctrl+X and pasted with Ctrl+V - took the editor down with `TypeError: Cannot read properties of undefined (reading 'destroy')`. The page went empty: no text, no heading numbers, nothing to type into until it was reloaded. A break deleted with the Delete key also lost the next character: the key went on to the browser's own Delete when the update threw, and "DAFTAR ISI" was left as "AFTAR ISI", which autosave then saved. The performance work found the same error after `#` and a space typed under a chapter's title. A new document never showed it.
