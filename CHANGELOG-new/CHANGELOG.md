@@ -1,3 +1,7 @@
+### test-real-dom-element-rendering Runs With The Suite
+
+- `Recorded By The Test Track`: the test had no `package.json` line. It opens a document file through the Open dialog's file chooser and measures the chapter heading as drawn; all but two of its checks are also made by `test-comprehensive-e2e`, but not those two - the heading's words drawn in the font family and size of their own `textStyle` mark. Green, 14 of 14, on the combined tree.
+
 ### page-number-persistence Runs With The Suite
 
 - `Recorded By The Test Track`: the test had no `package.json` line, so no suite run reached it. It drives the Page Numbers panel, the save popup, a reload and the Open dialog, and no other test saves and reopens the page-number settings. Green, 9 of 9, on the combined tree.
