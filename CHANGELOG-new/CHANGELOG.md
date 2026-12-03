@@ -1,3 +1,9 @@
+### pagination-geometry Measures A Formula By Its Own Box
+
+- `Found With perf-layout 31`: after the bottom margin is set to 6cm, the thesis's sheet 61 starts with a paragraph whose inline formula has a superscript prime. The line and the formula start half a pixel inside the column; the prime's glyph rises 2px above its own formula, as KaTeX raises a superscript and a glyph's box reaches the font's whole ascent. That is ink, and print shows it the same way. The test read the glyphs inside formulas and counted it as a line in the margin.
+- `Changed`: both of the test's walks over the text - after opening, and the live one after typing, undo and the margin change - measure a formula by its own box, the part of its line it takes up, as the engine does (`collectLines`), and leave out the glyphs inside it. Every other text box is measured as before.
+- `Checked`: on the thesis copy the new walk visits the same captions (1116), plain text (614) and table-cell text (1303) as the old one, and leaves out only the 1722 text pieces inside its 139 formulas (24 in cells), which it measures by their own boxes. On a copy whose spacers are 40px short it is red, 4 of 14 (296 lines in the band; among the boxes outside, 37 plain, 178 caption, 64 cell and 17 formula boxes, 8 of those in cells). 14 of 14 with perf-layout 30 and 32, and with 30 and 31, two runs each.
+
 ### The Test Plan Names The Zoom Gates
 
 - `Recorded By The Test Track`: section 3 gains rows for `zoom-pages-like-100` and `zoom-route`. The fault `zoom-route` was made for - the pages depending on the way the zoom got there - is recorded there as fixed by perf-layout 32: a list bullet placed from lengths read at the zoom and kept after it. `tests/TEST-PLAN.md`.

@@ -263,7 +263,13 @@ const geometry = await evaluate(`(() => {
 
   const origin = pc.getBoundingClientRect().top
   const lines = []
-  const walk = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, null)
+  // A formula is measured by its own box - the part of its line it takes up - and not by the glyphs
+  // inside it: a superscript or a prime is raised above the formula's box by design, and a glyph's box
+  // reaches the font's whole ascent, so its ink can stand above the line it belongs to. Measured: a
+  // prime 2px above its formula, at the top of a sheet whose line sat inside the column. Print shows
+  // that ink the same way; what has to stay inside the column is the line.
+  const outsideFormulas = { acceptNode: (t) => (t.parentElement && t.parentElement.closest('.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) }
+  const walk = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, outsideFormulas)
   let n
   while ((n = walk.nextNode())) {
     if (!n.textContent || !n.textContent.trim()) continue
@@ -272,6 +278,10 @@ const geometry = await evaluate(`(() => {
     for (const r of range.getClientRects()) {
       if (r.height > 0 && r.width > 0) lines.push({ top: r.top - origin, bottom: r.bottom - origin, text: n.textContent.trim().slice(0, 30) })
     }
+  }
+  for (const formula of pm.querySelectorAll('.katex')) {
+    const r = formula.getBoundingClientRect()
+    if (r.height > 0 && r.width > 0) lines.push({ top: r.top - origin, bottom: r.bottom - origin, text: (formula.textContent || '').trim().slice(0, 30) })
   }
   lines.sort((a, b) => a.top - b.top)
 
@@ -387,20 +397,24 @@ const liveStats = `(() => {
   const place = ${PLACE_LINE}
   let bad = 0
   const offenders = []
-  const w = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, null)
+  // Formulas by their own box, not by the glyphs inside them (see the opening check above).
+  const w = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement && t.parentElement.closest('.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
   const r = document.createRange()
+  const boxes = []
   let n
   while ((n = w.nextNode())) {
     if (!n.textContent || !n.textContent.trim()) continue
     r.selectNodeContents(n)
-    for (const c of r.getClientRects()) {
-      if (c.height <= 0) continue
-      const at = place(columns, c.top, c.bottom)
-      if (!at.inside) {
-        bad++
-        if (offenders.length < 6) offenders.push({ sheet: at.sheet ?? 'gap', top: Math.round(c.top - origin), bottom: Math.round(c.bottom - origin),
-          colTop: at.sheet ? Math.round(at.colTop - origin) : null, colBottom: at.sheet ? Math.round(at.colBottom - origin) : null, text: n.textContent.trim().slice(0, 30) })
-      }
+    for (const c of r.getClientRects()) boxes.push({ c, text: n.textContent.trim().slice(0, 30) })
+  }
+  for (const formula of pm.querySelectorAll('.katex')) boxes.push({ c: formula.getBoundingClientRect(), text: (formula.textContent || '').trim().slice(0, 30) })
+  for (const { c, text } of boxes) {
+    if (c.height <= 0) continue
+    const at = place(columns, c.top, c.bottom)
+    if (!at.inside) {
+      bad++
+      if (offenders.length < 6) offenders.push({ sheet: at.sheet ?? 'gap', top: Math.round(c.top - origin), bottom: Math.round(c.bottom - origin),
+        colTop: at.sheet ? Math.round(at.colTop - origin) : null, colBottom: at.sheet ? Math.round(at.colBottom - origin) : null, text })
     }
   }
   // The bottom margin each sheet is drawn with, from its box to its bottom guide: the engine draws the
