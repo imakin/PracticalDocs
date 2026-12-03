@@ -1,3 +1,10 @@
+### pagination-geometry Waits For The Layout Instead Of A Fixed Time
+
+- `Found By perf-layout`: "changing the bottom margin repaginates" failed on the thesis copy with 1360 lines in the band, on a page that came out right. The test changed the margin and measured 3 seconds later, but the engine waits 2 seconds before it solves and then solves again to confirm, and its last solve ended about 6.5 seconds after the change. On 6beebea the same test also failed two checks after opening (829 lines in the band, an idle page still drawing frames): its fixed 6-second wait was shorter than the opening.
+- `Changed`: after opening, typing, undo and each margin change the test waits for a solve newer than the one before the change, and then until three reads a second apart find the same one; an engine that never solves again lets the wait run to its limit and the page is measured as it stands.
+- `Found While Changing It`: the margin check measured lines against the sheets as drawn, and an engine that never solves again keeps drawing them with the old margin, so the check passed - 0 lines in the band - on a copy whose page watcher no longer passes margin changes to the engine (the bug the watcher's comment records). It now also asks for the new solve and for sheets drawn with the new margin; not every sheet, since a section can carry a bottom margin of its own.
+- `Checked`: 14 of 14 on the thesis copy (twice), on tesis4 and on bare 6beebea, where it was red 11 of 14; red on the margin check alone on the copy with margins taken out of the page watcher (sheets still drawn with 113px, no new solve).
+
 ### Closing The Tab With Unsaved Changes Is Tested
 
 - `Asked For In The Test Plan` (4.6): the "leave site?" question was only seen on a reload; closing the tab was not tested.

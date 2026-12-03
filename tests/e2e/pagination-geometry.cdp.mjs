@@ -131,6 +131,40 @@ const waitForEditor = async () => {
   await sleep(2000)
 }
 await waitForEditor()
+
+// The layout after a change, once it stands. The engine waits before it solves, then solves again to
+// confirm (adr 0027): on the thesis the last solve of a margin change ends about 6.5 s after it, and a
+// fixed wait of 3 s measured the page before that, 1360 lines in the band of a page that came out right.
+// So this waits for a solve newer than `before`, the solve as it stood before the change, and then
+// until three reads a second apart find the same one. An engine that never solves again for the change
+// never gets past the first: the wait ends at its limit and the page is measured as it is.
+// The editor is found as the checks below find it, since `window.__ed` is set only further down.
+const SOLVE = `(() => {
+  let ed = window.__ed
+  if (!ed) {
+    let el = document.querySelector('.ProseMirror')
+    while (el && !el.__vueParentComponent) el = el.parentElement
+    let inst = el && el.__vueParentComponent
+    while (inst && !ed) { const p = inst.provides || {}; if (p.editor?.value?.state) ed = p.editor.value; inst = inst.parent }
+  }
+  const storage = ed && (ed.extensionStorage?.pagination || ed.storage?.pagination)
+  return JSON.stringify(storage?.solve ?? null)
+})()`
+const solveNow = () => evaluate(SOLVE)
+const waitForLayout = async (before, { still = 3, limit = 60 } = {}) => {
+  let last = await solveNow()
+  let moved = last !== before
+  let unchanged = 0
+  for (let i = 0; i < limit && !(moved && unchanged >= still); i += 1) {
+    await sleep(1000)
+    const now = await solveNow()
+    if (now !== before) moved = true
+    unchanged = now === last ? unchanged + 1 : 0
+    last = now
+  }
+  return moved && unchanged >= still
+}
+
 storedBefore = await evaluate(`(() => {
   const o = {}
   for (let i = 0; i < localStorage.length; i += 1) { const k = localStorage.key(i); o[k] = localStorage.getItem(k) }
@@ -150,6 +184,7 @@ await waitForEditor()
 await evaluate(`(() => { window.__raf = 0; const o = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => { window.__raf++; return o(cb) }; return 1 })()`)
 
 // open the document under test
+const beforeOpening = await solveNow()
 // The Open dialog has no button of its own any more; it is reached through the status control.
 const statusClicked = await evaluate(`(() => {
     const status = document.querySelector('[data-testid="document-status"]')
@@ -179,7 +214,8 @@ const opened = await evaluate(`(() => {
 if (opened !== 'OPENED') { console.error(`FAIL: could not open ${DOCUMENT}: ${opened}`); await finish(1) }
 await sleep(1500)
 await evaluate(`(() => { const d = [...document.querySelectorAll('.t-dialog')].find(x => x.offsetParent !== null && x.textContent.includes('Replace the current document')); if (d) { const ok = [...d.querySelectorAll('button')].find(b => b.textContent.trim() === 'Open Document'); if (ok) ok.click() } return 1 })()`)
-await sleep(6000)
+const openedSettled = await waitForLayout(beforeOpening, { limit: 120 })
+console.log(`the opened document's layout ${openedSettled ? 'stood still' : 'did not settle within 120 s'}`)
 
 const failures = []
 const check = (label, ok, detail) => {
@@ -367,7 +403,11 @@ const liveStats = `(() => {
       }
     }
   }
+  // The bottom margin each sheet is drawn with, from its box to its bottom guide: the engine draws the
+  // sheets from the geometry it last solved for, so they show whether it took a change of the page.
+  const drawn = columns.map((c) => c.bottom - c.colBottom)
   return { bad, offenders, spacers: pm.querySelectorAll('.pdoc-page-spacer').length,
+           drawnBottom: { min: Math.round(Math.min(...drawn)), max: Math.round(Math.max(...drawn)) },
            marginBottom: Math.round(mBot), marginTop: Math.round(mTop),
            pageHeight: Math.round(pageH), stride: Math.round(stride),
            chars: window.__ed.state.doc.textContent.length }
@@ -377,35 +417,44 @@ const MARKER = 'PAGINATION PROBE MARKER. '
 const baseline = await evaluate(liveStats)
 await evaluate(`(() => { window.__ed.commands.focus('start'); return 1 })()`)
 await sleep(400)
+let before = await solveNow()
 await call('Input.insertText', { text: MARKER }, sessionId)
-await sleep(2500)
+const typedSettled = await waitForLayout(before)
 const typed = await evaluate(liveStats)
 check('typing repaginates instead of dropping the page breaks', typed.bad === 0 && typed.spacers > 0,
-  `${typed.bad} lines in the band, ${typed.spacers} spacers`)
+  `${typed.bad} lines in the band, ${typed.spacers} spacers, the layout ${typedSettled ? 'stood still' : 'did not settle'}`)
 check('typed text reaches the document', typed.chars === baseline.chars + MARKER.length,
   `${baseline.chars} -> ${typed.chars} characters`)
 
+before = await solveNow()
 await evaluate(`(() => { window.__ed.commands.undo(); return 1 })()`)
-await sleep(2500)
+const undoneSettled = await waitForLayout(before)
 const undone = await evaluate(liveStats)
 const markerGone = await evaluate(`!window.__ed.state.doc.textContent.includes(${JSON.stringify(MARKER.trim())})`)
 check('undo restores the document exactly', undone.chars === baseline.chars && markerGone,
   `${undone.chars} characters, marker removed: ${markerGone}`)
 check('undo leaves the page breaks correct', undone.bad === 0 && undone.spacers > 0,
-  `${undone.bad} lines in the band, ${undone.spacers} spacers`)
+  `${undone.bad} lines in the band, ${undone.spacers} spacers, the layout ${undoneSettled ? 'stood still' : 'did not settle'}`)
 
 // A margin change alters the geometry without touching the document, which the engine cannot see
 // from document changes alone.
+before = await solveNow()
 await evaluate(`(() => { window.__p.page.value.margin.bottom = 6; return 1 })()`)
-await sleep(3000)
+const remarginedSettled = await waitForLayout(before)
 const remargined = await evaluate(liveStats)
-check('changing the bottom margin repaginates', remargined.bad === 0 && remargined.marginBottom > baseline.marginBottom,
-  `bottom margin ${baseline.marginBottom}px -> ${remargined.marginBottom}px, ${remargined.bad} lines in the band, ${remargined.spacers} spacers`)
+// Lines inside the drawn columns are not enough: an engine that never solves again keeps drawing the
+// old columns, and the text still fits them. So the engine must have solved again for the change, and
+// drawn sheets with the new margin. Not every sheet: a section can carry a bottom margin of its own
+// (on the thesis some keep 113px, on tesis4 96px), which a change of the document's margin leaves alone.
+const takenUp = remarginedSettled && Math.abs(remargined.drawnBottom.max - remargined.marginBottom) <= 1
+check('changing the bottom margin repaginates', remargined.bad === 0 && remargined.marginBottom > baseline.marginBottom && takenUp,
+  `bottom margin ${baseline.marginBottom}px -> ${remargined.marginBottom}px, sheets drawn with ${remargined.drawnBottom.min}-${remargined.drawnBottom.max}px, ${remargined.bad} lines in the band, ${remargined.spacers} spacers, the layout ${remarginedSettled ? 'stood still' : 'did not settle'}`)
 for (const o of remargined.offenders || []) {
   console.log(`          sheet ${o.sheet}: line ${o.top}-${o.bottom} vs column ${o.colTop}-${o.colBottom}  "${o.text}"`)
 }
+before = await solveNow()
 await evaluate(`(() => { window.__p.page.value.margin.bottom = 3; return 1 })()`)
-await sleep(2500)
+await waitForLayout(before)
 
 // ---------------------------------------------------------------------------
 // Export builds its own document from the live DOM. The spacers must not travel with it, or their
