@@ -1,3 +1,8 @@
+### The Test Plan Settles Four Tests No Script Ran
+
+- `Recorded By The Test Track`: section 4.7 records what became of the four files in `tests/e2e/` that no `package.json` line ran: `page-number-persistence` and `test-real-dom-element-rendering` kept and given their lines, `profile-isolation` rewritten to work through the Profiles dialog and given its line, `test-keystroke-typing`, which never typed, removed.
+- `Fixed On The Way`: the rewritten `profile-isolation` found that Save Profile wrote into a profile the formatting of the block its form was filled from, so one paragraph centred by hand centred every paragraph of its profile. capitalize-5/01 fixed it; the test plan records it in `profile-isolation`'s row. `tests/TEST-PLAN.md`.
+
 ### test-keystroke-typing Is Removed
 
 - `Recorded By The Test Track`: it never typed. It wrote the paragraph's `textContent` itself, fired a synthetic `input` event and checked the text it had written; no script ran it. Real typing, through the keyboard input CDP sends, is in `undo-redo`, `empty-heading-typing`, `markdown-shortcut-enter` and the save tests.

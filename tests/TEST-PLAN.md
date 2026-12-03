@@ -599,7 +599,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | Cross-reference text, renumbering, missing target | document-references | document-references, cross-reference-styling | magic |
 | A cross-reference read back from markup stays a cross-reference (Link mark vs `a[data-type]`, fix `e809002`) | - | cross-reference-round-trip | UI |
 | A cross-reference inside a markdown block | markdown | markdown-cross-reference | UI |
-| Editing one profile changes only its own blocks | - | profile-isolation | magic |
+| Editing one profile changes only its own blocks | - | profile-isolation | UI (the Profiles dialog). The fault it found, fixed by capitalize-5/01 (2026-12-03): Save Profile wrote into the profile every field its form had filled from a block, so one paragraph centred by hand centred all the profile's paragraphs |
 | A profile card moves a block between profiles, also a multi-block selection | active-profile | profile-switch | mixed |
 | A profile's top and bottom margin reach the block; the Margin panel shows them | - | profile-margins | magic |
 | A per-block override survives a sync | - | block-overrides | magic |
@@ -708,7 +708,6 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | test-full-profile-save-load.mjs | node. A pass-through check of `createDocumentSnapshot`/`parseDocumentFile` on the styling model before adr/0007. |
 | test-save-load-styling.mjs | node. Re-implements the file-name rule inline instead of importing `storedFilename`; the rest is the same pass-through. Defines the repo's `storage-server/data` as a path and never uses it. |
 | test-snapshot-profiles-presence.mjs | node. Profiles passed into `createDocumentSnapshot` come back out. |
-| test-keystroke-typing.cdp.mjs | CDP, but types nothing: it writes into a DOM node and reads the same node back. Cannot fail. |
 | test-e2e-full-workflow.mjs | http. An echo test of the server plus a stylesheet built by the same src function on both sides. |
 | test-clean-state-load.mjs | http. Feeds the server's profiles straight into `buildReferencePlan`; the editor's open path never runs. What it means to test (a document opens with its own profiles, not the browser's) is now carried by `profile-save` through the real editor; removing the file is the writer's decision. |
 | test-real-server-save-load.mjs | http. A sound contract test of the storage server's folder format. Belongs in a server test folder. |
@@ -731,13 +730,13 @@ the private stack above none of them can reach anything real.
   own session. The same edit put back the keys these tests' own saves left behind
   (`practicaldocs:profiles`, `document.content`, `document.json`, `document.snapshot`,
   `practicaldocs:server-url-history`), and froze the restore in the two that did not freeze it.
-- **No Server API URL pinned at all** in 36 browser tests: block-overrides, block-pagination, cell-borders,
+- **No Server API URL pinned at all** in 34 browser tests: block-overrides, block-pagination, cell-borders,
   column-divider, columns-never-split-export, cross-reference-styling, layout-timing, list-marker-font,
   list-numbering, list-word-break, markdown-block, markdown-block-styling, markdown-code,
   markdown-cross-reference, markdown-math-align, math-block-pagination, math-export-parity, page-break,
   page-number-section, page-numbers-export, page-sections, page-sections-export, pdf-bookmarks,
-  profile-isolation, profile-margins, profiles-dialog, profile-strip-layout, profile-switch,
-  sections-same-paper-export, sheet-drift, table-caption-removal, test-keystroke-typing, text-case,
+  profile-margins, profiles-dialog, profile-strip-layout, profile-switch,
+  sections-same-paper-export, sheet-drift, table-caption-removal, text-case,
   toc-boundaries, toc-multipage-export, toc-page-numbers. They rely on finishing inside the 5 minutes
   autosave waits; a hang, or a kill with no SIGINT handler, leaves a tab open that then autosaves its
   fixture as `file-identifier` - a name the writer's data folder already holds.
@@ -914,6 +913,20 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
   (test-track-8): tabs of the test's own are closed with CDP's `Page.close`, which runs the page's
   `beforeunload`; the "leave site?" question is seen as a CDP event and answered "stay" or "leave"
   through CDP. Not tested: closing the whole window, and the question as a window on screen.
+
+### 4.7 Four test files with no script line (2026-12-03)
+
+Four files in `tests/e2e/` had no `test:e2e:*` line in `package.json`, at HEAD or after the set, so no
+suite run reached them. Each was run on 6beebea + commit-batch-next 01-28 + commit-batch-engine 01-09 on
+a private stack, read, and set against the listed tests. Agreed with the coordinator and done in
+test-track-10, after capitalize-5:
+
+| file | was | done |
+|---|---|---|
+| `page-number-persistence` | green 9 of 9; drives the UI (Page Numbers panel, Save, reload, Open dialog); nothing else saves and reopens the page-number settings | **kept, given its script line** (02) |
+| `profile-isolation` | green 9 of 9, but built its document with `setContent` and edited profiles with editor commands | **rewritten** to work through the Profiles dialog by mouse and keyboard, and **given its script line**: two profiles added, applied with Apply to Active Block, their font sizes changed from the Font Size list. Rewritten, it was red on its Case D: Save Profile wrote one block's own formatting into the profile - the form filled the profile's empty fields from a block, and saving kept them. Fixed by capitalize-5/01, which writes only the fields the writer changed; green with it, red without it and on a copy whose profile save catches every block of the same kind. Deleting a profile is no longer tested: the editor has no control for it (`deleteNumberingProfile` has no caller) |
+| `test-keystroke-typing` | green, but never typed: it wrote the paragraph's `textContent` and fired a synthetic `input` event | **removed** (04); real typing is in `undo-redo`, `empty-heading-typing`, `markdown-shortcut-enter` and the save tests |
+| `test-real-dom-element-rendering` | green 14 of 14; drives the UI (Open dialog, file chooser) | **kept, given its script line** (05): `test-comprehensive-e2e` makes all its heading checks but two - the font family and size of the heading's words drawn from their own `textStyle` mark, which no listed test checks on a heading |
 
 ## 5. What looked wrong in the app
 
