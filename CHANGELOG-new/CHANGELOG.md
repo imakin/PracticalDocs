@@ -1,3 +1,14 @@
+### The Break Marks Cost Nothing While They Are Hidden
+
+- `Measured For The Writer`: the invisible-characters plugin behind the Page tab's Line Breaks button kept a mark for the end of every paragraph and heading and for every line break, and brought them up to date after every transaction, whether the marks were shown or not - and they are hidden unless the writer turns them on. On opening a copy of the writer's thesis that was 3580 marks built one at a time and carried through every step the numbering appends: 971 ms with the CPU slowed four times.
+- `Changed`: the plugin's state holds no marks while they are hidden, and builds them for the whole document, with the same builders and in the same way as upstream's own first build, at the moment they are turned on. While they are shown it is upstream's, unchanged. The plugin keeps upstream's key and decorations, so its commands and `storage.visibility` read it as before. `src/extensions/break-marks.js`.
+- `What The Writer Sees`: the same marks when shown; opening the thesis costs 2 ms for them instead of 971 with the CPU slowed four times.
+- `Test script`: `tests/e2e/break-marks.cdp.mjs` types paragraphs, a heading and a line break, and checks that hidden there are no marks; turned on, every paragraph and heading ends in a mark and every line break is marked; typed into while on, the new ones are marked; turned off, none; typed into while off and turned on again, all of them, the new ones included. Nothing visible changes, so it passes before the change as after: 11 of 11, and three runs of three after.
+
+  ```bash
+  npm run test:e2e:break-marks
+  ```
+
 ### The List Markers Are Measured Together
 
 - `Measured For The Writer`: each list item measures the first line of its text - its font, size and height - to set its number or bullet in the same face and at the same height, and each did it in a frame callback of its own: read, then write four custom properties. Every read after the item before had written made the browser work out the styles and layout of the whole document again. On opening a copy of the writer's thesis, 95 items, that was 823 ms with the CPU slowed four times.
