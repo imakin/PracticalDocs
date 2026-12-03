@@ -1,3 +1,9 @@
+### Every Zoom Is Tested To Page As 100 Per Cent
+
+- `Asked For By The Coordinator`, as the gate of the zoom fixes (perf-layout 28-30): the zoom scales the canvas and nothing else, so it must not move a page break.
+- `Test script`: `tests/e2e/zoom-pages-like-100.cdp.mjs` opens the document named by PAGINATION_DOC at 100 per cent and records its breaks and sheets; then, each from a reloaded page with the document opened at 100, it zooms by the status bar's buttons to 80, 90, 110, 120 and 130 per cent, and by the auto-width button in a 1600x1000 and a 1366x768 window. At each it checks the solve did not give up, the same page breaks and sheets as at 100, and no text line outside its sheet's column as drawn. Each zoom is reached from 100 on a reloaded page because the layout depends on the way there (`zoom-route`).
+- `Checked`, on the thesis copy: red on 27 alone (11 fail: 35, 21, 37, 27, 33 and 34 breaks moved at 80, 90, 110, 120, 130 and auto width 84, the solve giving up at 110 with 543 lines outside), red on 27-29 at 120 and 130 only (64 and 3 moved), green with 30 and with 30 and 31 (51 of 51).
+
 ### A Line At The Foot Of A Page Fits The Same At Every Zoom
 
 - `Found While Measuring`: the layout lets a line end up to one pixel below the foot of a page and still count as fitting, and that pixel was a pixel of the screen: at 120 per cent zoom it is less than a pixel of the page, at 80 per cent more. On a copy of the writer's thesis a list item's number that ends 0.856 of a page pixel below the foot fitted at 100 and 110 per cent and not at 120, so the whole item went to the next page there, and every page after it moved. Print, which knows no zoom, fits it.
