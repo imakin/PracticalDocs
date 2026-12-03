@@ -1,6 +1,8 @@
 import { CommandManager, getAttributes, isActive } from '@tiptap/core'
 import { computed, getCurrentInstance, shallowRef } from 'vue'
 
+import { paginationPluginKey } from '@/extensions/pagination'
+
 /**
  * The toolbar redraws a button only when what the button shows has changed, and at once.
  *
@@ -61,14 +63,70 @@ const shallowEqual = (a, b) => {
 const replay = (start, path) =>
   path.reduce((target, [name, args]) => target[name](...args), start)
 
+/**
+ * Whether going from one state to the next can change an answer.
+ *
+ * Every answer is worked out from the state: its document, its selection, its stored marks, and for
+ * `can()`, the commands run against it, which may read a plugin's state - the history's, for one. The
+ * pagination's state no answer reads: it is the engine's breaks and its count of refreshes. And a
+ * transaction that changes none of the rest - the engine drawing a batch of breaks, a refresh asked
+ * for, an empty one - leaves every answer as it was, since ProseMirror keeps a field's and a plugin's
+ * state object when a transaction leaves it alone (`sameState` for the plugins that do not). Opening the writer's thesis makes 101 transactions,
+ * and 94 are like that: each made every toolbar question be asked again, 1.3 s of the opening with the
+ * CPU slowed four times, and 145 ms more with every layout after a pause in typing.
+ */
+const isPlain = (value) =>
+  value !== null &&
+  typeof value === 'object' &&
+  (Array.isArray(value) ||
+    Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null)
+
+// The same object, or plain data holding the same values two levels down. Some plugins build their
+// state afresh for every transaction - the suggestions of `@tiptap/extension-mention` do, down to a
+// new `{ from: 0, to: 0 }` while nothing is suggested - and whatever reads it reads the same values.
+const sameState = (a, b, depth = 2) => {
+  if (Object.is(a, b)) return true
+  if (depth === 0 || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b)) {
+    return false
+  }
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameState(a[key], b[key], depth - 1))
+  )
+}
+
+const changesAnswers = (before, after) => {
+  if (before === after) return false
+  if (
+    before.doc !== after.doc ||
+    before.selection !== after.selection ||
+    before.storedMarks !== after.storedMarks ||
+    before.plugins !== after.plugins
+  ) {
+    return true
+  }
+  return after.plugins.some(
+    (plugin) =>
+      plugin.key !== paginationPluginKey.key &&
+      !sameState(before[plugin.key], after[plugin.key]),
+  )
+}
+
 export const settleEditorReads = (editor) => {
   if (!editor || editor.__settledReads) return
   editor.__settledReads = true
 
-  // Moved on by every transaction, after the view holds the new state.
+  // Moved on by every transaction that can change an answer, after the view holds the new state.
   const moved = shallowRef(0)
+  let settled = editor.view.state
   editor.on('transaction', () => {
-    moved.value += 1
+    const now = editor.view.state
+    if (changesAnswers(settled, now)) {
+      moved.value += 1
+    }
+    settled = now
   })
 
   const entries = new Map()
