@@ -26,6 +26,7 @@
             theme="normal"
             :max="10"
             :min="0"
+            :placeholder="t('tools.qrcode.paddingPlaceholder')"
             :allow-input-over-limit="false"
           >
             <template #label>
@@ -40,6 +41,7 @@
             theme="normal"
             :max="1024"
             :min="64"
+            :placeholder="t('tools.qrcode.widthPlaceholder')"
             :allow-input-over-limit="false"
           >
             <template #label>

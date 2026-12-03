@@ -1,3 +1,17 @@
+### Empty Fields Say What They Take
+
+- `Found While Fixing The Profiles Dialog`: a field with no placeholder of its own shows the component library's, "please enter" or "please select", in lower case and saying nothing about the field. Eleven fields in the dialogs the toolbar opens showed it when they were empty.
+- `Now`: each of the eleven has a placeholder of its own, in the English locale where the dialog's words come from it:
+  - Profiles, Add or Edit Profile: Profile Name "Profile name", Heading Level "1 to 6", Indent From Heading Level "1 to 6";
+  - Print: Document language "e.g. en-US or id-ID";
+  - Barcode, More: Text Content "Same as the content";
+  - QR Code: Padding "0 to 10", Size "64 to 1024";
+  - Insert Table: Number of Rows "1-1000", Number of Columns "1-30";
+  - Option: an option's text "Option text";
+  - Page Settings: the Size list, for a paper no preset has, "Custom size".
+- `And One Label`: QR Code's padding field was labelled "padding:", in lower case beside "Size:". It reads "Padding:".
+- `Where`: `src/components/menus/toolbar/base/heading.vue`, `src/components/container/print.vue`, `src/components/dialog/barcode.vue`, `src/components/dialog/qrcode.vue`, `src/components/menus/toolbar/table/insert.vue`, `src/components/menus/toolbar/insert/option-box.vue`, `src/components/page-options.vue`, `src/locales/en-US.json`.
+
 ### The Test Plan Settles Four Tests No Script Ran
 
 - `Recorded By The Test Track`: section 4.7 records what became of the four files in `tests/e2e/` that no `package.json` line ran: `page-number-persistence` and `test-real-dom-element-rendering` kept and given their lines, `profile-isolation` rewritten to work through the Profiles dialog and given its line, `test-keystroke-typing`, which never typed, removed.

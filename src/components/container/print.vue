@@ -27,7 +27,11 @@
         exported file as `<html lang>`, which is what a screen reader and an accessibility checker
         believe - and it was hardcoded to Chinese for every document this editor ever exported.
       -->
-      <t-input v-model="draftLanguage" :label="t('print.language')" />
+      <t-input
+        v-model="draftLanguage"
+        :label="t('print.language')"
+        :placeholder="t('print.languagePlaceholder')"
+      />
       <p class="pdoc-print-dialog-hint">{{ t('print.languageHint') }}</p>
     </div>
   </modal>

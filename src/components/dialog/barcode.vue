@@ -111,7 +111,11 @@
                   :label="t('tools.barcode.textContent')"
                   :help="t('tools.barcode.textContentTip')"
                 >
-                  <t-input v-model="config.text" size="small" />
+                  <t-input
+                    v-model="config.text"
+                    size="small"
+                    :placeholder="t('tools.barcode.textContentPlaceholder')"
+                  />
                 </t-form-item>
                 <t-form-item :label="t('tools.barcode.textPosition')">
                   <t-select

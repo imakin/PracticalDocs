@@ -37,6 +37,7 @@
             :value="
               selectedPageSizeIndex >= 0 ? selectedPageSizeIndex : undefined
             "
+            :placeholder="t('page.size.customSize')"
             :popup-props="{
               overlayClassName: 'pdoc-page-size-select',
               destroyOnClose: true,

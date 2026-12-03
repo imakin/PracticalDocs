@@ -33,6 +33,7 @@
           :max="1000"
           :min="0"
           :label="t('table.insert.rows')"
+          :placeholder="t('table.insert.rowsPlaceholder')"
         />
         <t-input-number
           v-model="selected.cols"
@@ -41,6 +42,7 @@
           :max="30"
           :min="0"
           :label="t('table.insert.cols')"
+          :placeholder="t('table.insert.colsPlaceholder')"
         />
         <t-checkbox v-model="withHeaderRow">
           {{ t('table.insert.withHeader') }}

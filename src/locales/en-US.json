@@ -173,6 +173,7 @@
       "checkbox": "Checkbox",
       "tip": "Option Type",
       "content": "Option Content",
+      "labelPlaceholder": "Option text",
       "add": "Add Option",
       "checkall": "Show Select All",
       "check": "Select All",
@@ -296,7 +297,9 @@
       "property": "Table Properties",
       "withHeader": "Include Header",
       "rows": "Number of Rows:",
+      "rowsPlaceholder": "1-1000",
       "cols": "Number of Columns:",
+      "colsPlaceholder": "1-30",
       "create": "Create Table"
     },
     "mergeCells": "Merge Cells",
@@ -335,6 +338,7 @@
       "displayValueText": "Show Text",
       "textContent": "Text Content:",
       "textContentTip": "Overrides barcode content text",
+      "textContentPlaceholder": "Same as the content",
       "textPosition": "Text Position:",
       "top": "Top",
       "bottom": "Bottom",
@@ -433,9 +437,11 @@
       "levelM": "Medium",
       "levelQ": "Quartile",
       "levelH": "High",
-      "padding": "padding:",
+      "padding": "Padding:",
+      "paddingPlaceholder": "0 to 10",
       "paddingTip": "white space padding",
       "width": "Size:",
+      "widthPlaceholder": "64 to 1024",
       "widthTip": "QR Code size in pixels",
       "color": "QR Code Color",
       "bgColor": "Color of background",
@@ -573,7 +579,8 @@
     "size": {
       "text": "Size",
       "cm": "CM",
-      "custom": "Custom Settings"
+      "custom": "Custom Settings",
+      "customSize": "Custom size"
     },
     "watermark": {
       "text": "Watermark",
@@ -961,8 +968,10 @@
       "onlyForToc": "Only for Table of Content / Document Map",
       "onlyForPageNumber": "Only for page numbers",
       "profileName": "Profile Name",
+      "profileNamePlaceholder": "Profile name",
       "targetType": "Target Element Type",
       "level": "Heading Level (1-6)",
+      "levelPlaceholder": "1 to 6",
       "style": "Numbering Style",
       "template": "Placement Template",
       "templateHelp": "{number} is this profile's own count. {h1} to {h6} are the enclosing heading numbers, and naming one restarts the count whenever that heading changes.",
@@ -1076,6 +1085,7 @@
     "zoomAdvice": "Keep the browser zoom at 100% (Ctrl+0). A zoomed browser lays text out differently from the printer, and the PDF can gain pages that hold nothing but a page number. To see the page larger, use the editor's own zoom in the status bar.",
     "zoomWarning": "This browser is zoomed to about {zoom}%. Save, press Ctrl+0, reload the page, and export again.",
     "language": "Document language",
+    "languagePlaceholder": "e.g. en-US or id-ID",
     "languageHint": "The language the document is written in, as a tag like en-US or id-ID. It is written into the exported file, where a screen reader reads it."
   },
   "dialog": {

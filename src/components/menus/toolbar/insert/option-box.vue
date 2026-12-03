@@ -61,6 +61,7 @@
                 v-model="box.label"
                 class="pdoc-option-box-container-input"
                 size="small"
+                :placeholder="t('insert.option.labelPlaceholder')"
                 :maxlength="30"
               />
               <t-button

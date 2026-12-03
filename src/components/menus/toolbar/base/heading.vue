@@ -176,7 +176,7 @@
     </template>
     <t-form v-if="activeEditingProfile" label-align="top">
       <t-form-item :label="t('references.numbering.profileName')">
-        <t-input v-model="activeEditingProfile.name" />
+        <t-input v-model="activeEditingProfile.name" :placeholder="t('references.numbering.profileNamePlaceholder')" />
       </t-form-item>
       <t-form-item :label="t('references.numbering.toggleLabel')">
         <t-switch v-model="activeEditingProfile.enabled" />
@@ -185,12 +185,12 @@
         <t-select v-model="activeEditingProfile.targetType" :options="targetTypeOptions" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
       </t-form-item>
       <t-form-item v-if="activeEditingProfile.targetType === 'heading'" :label="t('references.numbering.level')">
-        <t-input-number v-model="activeEditingProfile.level" :min="1" :max="6" />
+        <t-input-number v-model="activeEditingProfile.level" :min="1" :max="6" :placeholder="t('references.numbering.levelPlaceholder')" />
       </t-form-item>
       <!-- The contents indents by these two and by nothing else. Setting the step to 0 gives a flat
            list, which is what the tree lines used to prevent. -->
       <t-form-item v-if="activeEditingProfile.targetType === 'toc'" label="Indent From Heading Level">
-        <t-input-number v-model="activeEditingProfile.tocIndentFrom" :min="1" :max="6" />
+        <t-input-number v-model="activeEditingProfile.tocIndentFrom" :min="1" :max="6" placeholder="1 to 6" />
       </t-form-item>
       <t-form-item v-if="activeEditingProfile.targetType === 'toc'" label="Indent Per Level">
         <t-select v-model="activeEditingProfile.tocIndent" :options="tocIndentOptions" filterable creatable clearable placeholder="e.g. 2em or 16px, 0 for none" :popup-props="{ overlayInnerStyle: { maxHeight: '220px', overflowY: 'auto' } }" />
