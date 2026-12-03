@@ -1,3 +1,7 @@
+### test-keystroke-typing Is Removed
+
+- `Recorded By The Test Track`: it never typed. It wrote the paragraph's `textContent` itself, fired a synthetic `input` event and checked the text it had written; no script ran it. Real typing, through the keyboard input CDP sends, is in `undo-redo`, `empty-heading-typing`, `markdown-shortcut-enter` and the save tests.
+
 ### test-real-dom-element-rendering Runs With The Suite
 
 - `Recorded By The Test Track`: the test had no `package.json` line. It opens a document file through the Open dialog's file chooser and measures the chapter heading as drawn; all but two of its checks are also made by `test-comprehensive-e2e`, but not those two - the heading's words drawn in the font family and size of their own `textStyle` mark. Green, 14 of 14, on the combined tree.
