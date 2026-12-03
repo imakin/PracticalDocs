@@ -1483,6 +1483,11 @@ export const Pagination = Extension.create({
         key: sectionInsetsKey,
         // With the page settings they were built for: those live in the storage, and a change to
         // them must rebuild the decorations even if a transaction carrying no refresh brings it.
+        //
+        // A refresh of the pagination rebuilds them only if the page settings changed. The
+        // decorations are worked out from the document and the page settings and nothing else, and
+        // most refreshes change neither: a picture arriving, the contents block growing. Opening the
+        // writer's thesis asked for 41 refreshes, each of which rebuilt a decoration for every block.
         state: {
           init: (config, state) => ({
             decorations: buildSectionDecorations(
@@ -1496,7 +1501,10 @@ export const Pagination = Extension.create({
             if (!tr.docChanged && !refresh) {
               return current
             }
-            if (!refresh && current.page === storage.page && keepsSections(tr)) {
+            if (current.page === storage.page && !tr.docChanged) {
+              return current
+            }
+            if (current.page === storage.page && keepsSections(tr)) {
               return {
                 decorations: current.decorations.map(tr.mapping, newState.doc),
                 page: current.page,

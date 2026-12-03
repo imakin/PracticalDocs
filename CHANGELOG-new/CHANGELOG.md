@@ -1,3 +1,9 @@
+### A Pagination Refresh No Longer Rebuilds The Section Insets
+
+- `Measured For The Writer`: every request to refresh the pagination - a picture arriving, the contents block growing, the page settings - rebuilt the decoration that gives each block at the top of the document its section and inset. Opening a copy of the writer's thesis asks for 41 refreshes, and with its 553 blocks and sixteen sections that was 733 ms of the opening with the CPU slowed four times.
+- `Changed`: a refresh keeps the decorations when the page settings are the ones they were built for. They are worked out from the document and the page settings and nothing else, the page settings are replaced, never changed in place, when they change, and a change of the page settings still rebuilds them, with or without a refresh. A transaction that also changes the document is moved or rebuilt as 13 decides. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: the same insets on the same blocks; on opening the thesis, the section insets cost 56 ms instead of 733 with the CPU slowed four times.
+
 ### The Heading Store Is Rebuilt In One Pass
 
 - `Measured For The Writer`: when the heading store is rebuilt - on opening a document, and after any change to the structure of the headings, such as Enter in a heading - the TableOfContents extension worked out each heading's level and number by copying the list built so far and searching it backwards, twice, and asked the view for each heading's DOM node twice. On a copy of the writer's thesis, 1296 headings, with the CPU slowed four times: 459 ms of each rebuild, besides the layout it forces.
