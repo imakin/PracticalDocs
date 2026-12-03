@@ -1,3 +1,8 @@
+### The Test Plan Names The Autosave Hook And The Gaps In Saving
+
+- `Recorded By The Test Track`, with the unsaved-changes fix: two tests, `autosave-blank-guard` and `unsaved-changes`, shorten the five-minute autosave by writing to the editor's options in code, since no control sets the interval. The test plan now names this as an accepted exception, checked once at the real five-minute interval, and gives `unsaved-changes` its row under saving and opening.
+- `Known Gaps`: a new section lists what is not driven yet: the interval itself, saving to and opening from a file on this computer with unsaved changes, the classic toolbar beyond Open Document..., and closing the tab with a real window's dialog. `tests/TEST-PLAN.md`.
+
 ### Unsaved Changes Stay Unsaved Until A Save Writes Them
 
 - `Found While Fixing The Save Status`: autosave marked the document as saved before it saved, so that the next change could start it again. When the server refused the save, nothing was left unsaved: autosave did not try again until the writer typed something more, opening another document no longer asked first, and leaving or reloading the page no longer got the browser's question - the change was lost without a word. A save that succeeded also marked as saved what the writer typed while it was under way, which that save had not taken with it.

@@ -675,6 +675,7 @@ that leaves the second URL alone also saves to the writer's second server, if th
 | `save-to-server.js` (file name, two-server save, messages) | save-to-server | - | - |
 | `storage-server/documents.js` (asset pruning, `checksums.txt`) | storage-documents | - | - |
 | New Document, Open from local file | - | test-comprehensive-e2e, document-checksum | UI |
+| A change stays unsaved until a save writes it; a refused save is tried again by autosave; Open Document..., New Document and leaving the page ask while changes are unsaved | - | unsaved-changes | UI, but the autosave interval is set in code (4.2) |
 
 ### Other controls
 
@@ -812,6 +813,14 @@ ones whose magic hides the very thing they claim to test:
   cause can hide one the app causes. Each wants the same change: note the messages on screen before
   the action and wait for a new one.
 
+**Accepted exception: the autosave interval.** `autosave-blank-guard` and `unsaved-changes` shorten
+autosave from five minutes to three seconds by writing to the editor's own options, which they reach
+through Vue's internals (`__vueParentComponent`, then `provides.options` up the component chain). It is
+not a UI action: no control in the editor sets the interval, and no setting the harness pins before the
+page loads (as it pins the Server API URL) holds it. The coordinator accepted it for these two tests on
+2026-12-02, with no app change for a pin; what the hook skips - autosave at its real interval - was
+checked once by the test track, by hand on a private stack (verdict of capitalize-4/05). See 4.6.
+
 ### 4.3 Checks that cannot fail, or fail for the wrong reason
 
 - `markdown-block` "the block carries no panel at all": counts `.pdoc-markdown-panel`, a class that
@@ -871,6 +880,22 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
   (`pagination-pdf-parity` found its dialog that way and passed) - but it breaks the day the dialog
   imports are unified. `.t-dropdown__item` in `render-markdown` matches nothing; it falls back to the
   element itself.
+
+### 4.6 Known gaps in saving and opening
+
+- **The autosave interval has no control.** Five minutes, from the editor's options; no control and no
+  pinned setting change it, so a test that waits for autosave either waits five minutes or reaches into
+  the options (the exception in 4.2). The real interval is not under any test.
+- **A file on this computer.** Saving to a file on this computer and opening one from it clear the
+  unsaved changes (capitalize-4/05 keeps that); no test drives either with unsaved changes, nor checks
+  the question before opening a file over unsaved work.
+- **The classic toolbar.** Every save and open test runs with the ribbon. The classic toolbar has no
+  save or open controls of its own - the save status popup is the same - but only
+  `open-dialog-every-tab` runs with it, and only for Open Document...; Save, New Document and the
+  questions about unsaved changes are not driven there.
+- **Closing the tab, and the browser's own window.** `unsaved-changes` reloads the page; it does not
+  close the tab or the window, and its "leave site?" question is seen through CDP in a headless browser,
+  not on screen.
 
 ## 5. What looked wrong in the app
 
