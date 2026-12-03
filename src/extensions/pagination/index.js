@@ -712,6 +712,28 @@ class PredictedLayout {
 }
 
 /**
+ * A spacer's height as the browser draws it.
+ *
+ * The browser lays a page out in units of 1/64 of a CSS pixel and drops what is left over, so a spacer
+ * set to `288.401px` is drawn 288.390625px tall. A batch predicts where every line below a break lands
+ * by adding the spacer's height (`PredictedLayout`), and the loss under every break of a batch added
+ * up: on a copy of the writer's thesis 0.0099px a break on average, past the half pixel a prediction
+ * may miss by (`PREDICTION_TOLERANCE`) at the 57th break of a batch of 65. The next measurement then
+ * took that break and the eight after it back and decided them again, the same - two of the six
+ * layouts of every solve. The loss also moved the page: each break was decided from lines the
+ * prediction put too low, so within a batch every sheet's first line started a little higher above
+ * its column's top, half a pixel by the end of 53 breaks. So a break's height is the room it has to
+ * fill, in CSS pixels, cut down to whole layout units and taken back to the scaled space the engine
+ * measures in: what the browser draws, and what the prediction adds. Every sheet's first line now
+ * starts within 1/64px of its column's top, never below it.
+ */
+const LAYOUT_UNITS_PER_PIXEL = 64
+const drawnHeight = (room, scale) => {
+  const units = Math.floor((room / scale) * LAYOUT_UNITS_PER_PIXEL + 1e-6)
+  return (units / LAYOUT_UNITS_PER_PIXEL) * scale
+}
+
+/**
  * Where the content a spacer pushes begins, and how much further it moves than the spacer is tall.
  *
  * Anchored inside a paragraph, the spacer pushes the line it is anchored at and everything after it,
@@ -1286,7 +1308,12 @@ const buildDecorations = (doc, breaks, scale = 1) =>
           spacer.setAttribute('contenteditable', 'false')
           spacer.setAttribute('aria-hidden', 'true')
           spacer.style.display = 'block'
-          spacer.style.height = `${item.height / scale}px`
+          // In whole layout units, as `drawnHeight` gave it: divided by the scale again it can come out
+          // a hair under one, which the browser would draw a whole unit shorter.
+          const units = Math.round(
+            (item.height / scale) * LAYOUT_UNITS_PER_PIXEL,
+          )
+          spacer.style.height = `${units / LAYOUT_UNITS_PER_PIXEL}px`
           return spacer
         },
         {
@@ -1858,11 +1885,12 @@ class PaginationDriver {
           if (chosen.opened === undefined && forced && forced.pos <= chosen.pos) {
             layout.open(opened, forced.section)
           }
-          const height = layout.columnTop(opened) - chosen.top
-          if (height <= 0) {
+          const room = layout.columnTop(opened) - chosen.top
+          if (room <= 0) {
             ended = 'next-column-is-not-below-the-line'
             break
           }
+          const height = drawnHeight(room, scale)
           lastPos = chosen.pos
           breaks.push({ pos: chosen.pos, height })
           const { from, extra, predictable = true } = shiftFromAnchor(
