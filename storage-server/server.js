@@ -70,16 +70,56 @@ const CONTENT_TYPES = {
 const contentTypeFor = (name) =>
   CONTENT_TYPES[path.extname(String(name || '')).toLowerCase()] || 'application/octet-stream'
 
-function sanitizeFilename(input) {
-  let str = String(input || 'file-identifier').trim()
+// Dots alone: "." is the folder itself and ".." the one above it.
+const ONLY_DOTS = /^\.+$/
+// A path separator on any system the server runs on, or the NUL that cuts a name short.
+const SEPARATOR_OR_NUL = /[/\\\0]/
+
+/**
+ * The folder in data/ a request names, or null for a name that is refused. A document is a
+ * folder directly inside data/, so its name may not be empty, nor dots alone, nor hold a path
+ * separator or a NUL: ".." used to be let through, and a save or a load of it reached the folder
+ * above data/. Checked as sent, and again once cleaned, because the cleaning turns other
+ * characters into underscores and then drops those at either end, so that "..~" came out as
+ * "..". A name that cleans to nothing is refused too, where it used to stand for the document
+ * "file-identifier".
+ */
+function documentName(input) {
+  let str = String(input ?? '').trim()
   if (str === '测试文档') str = 'file-identifier'
+  if (!str || ONLY_DOTS.test(str) || SEPARATOR_OR_NUL.test(str)) return null
   const cleaned = str
     .replaceAll(/[^a-zA-Z0-9_\-\.]/g, '_')
     .replaceAll(/_+/g, '_')
     .replaceAll(/^_+|_+$/g, '')
-  const finalName = cleaned || 'file-identifier'
-  return finalName
+  return cleaned && !ONLY_DOTS.test(cleaned) ? cleaned : null
 }
+
+// A picture's name in the route that serves it: a file name in the document's assets folder, by the
+// same rule.
+const isPictureName = (name) =>
+  Boolean(name) && !ONLY_DOTS.test(name) && !SEPARATOR_OR_NUL.test(name)
+
+// A path segment as the editor encodes it (encodeURIComponent), or null for invalid encoding.
+const decodeSegment = (segment) => {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return null
+  }
+}
+
+// The URL parser resolves "." and ".." segments, with a dot written as %2e too, before a route sees
+// the path, so that a request reached another route or another document than the one it named:
+// DELETE /api/documents/kept/.. became a delete of /api/documents/, which the old cleaning took for
+// the document "file-identifier". A request that names a folder that way is refused as it was sent.
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i
+const hasDotSegment = (target) =>
+  String(target).split(/[?#]/, 1)[0].split(/[/\\]/).some((segment) => DOT_SEGMENT.test(segment))
+
+const REFUSED = 'a name may not be empty or dots alone, nor hold a path separator or a NUL'
+const refuseName = (res, name) =>
+  sendJson(res, 400, { success: false, message: `'${name ?? ''}' is refused: ${REFUSED}.` })
 
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(res)
@@ -87,6 +127,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204)
     res.end()
+    return
+  }
+
+  // Before the URL parser resolves it, and before any file is touched.
+  if (hasDotSegment(req.url)) {
+    refuseName(res, String(req.url).split(/[?#]/, 1)[0])
     return
   }
 
@@ -108,7 +154,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/documents/save') {
       const body = await parseRequestBody(req)
       const rawTitle = (body.title && body.title.trim() && body.title.trim() !== '测试文档') ? body.title.trim() : 'file-identifier'
-      const filename = sanitizeFilename(body.filename || body.id || rawTitle)
+      const requested = body.filename || body.id || rawTitle
+      const filename = documentName(requested)
+      if (!filename) {
+        refuseName(res, requested)
+        return
+      }
       const title = (rawTitle === 'file-identifier' && filename !== 'file-identifier') ? filename : rawTitle
       const docId = filename
 
@@ -157,8 +208,12 @@ const server = http.createServer(async (req, res) => {
     // Serve one file out of a document's assets folder.
     if (req.method === 'GET' && /^\/api\/documents\/[^/]+\/assets\/[^/]+$/.test(pathname)) {
       const [, , , rawName, , rawAsset] = pathname.split('/')
-      const name = sanitizeFilename(decodeURIComponent(rawName))
-      const assetName = decodeURIComponent(rawAsset)
+      const name = documentName(decodeSegment(rawName))
+      const assetName = decodeSegment(rawAsset)
+      if (!name || !isPictureName(assetName)) {
+        refuseName(res, name ? assetName : decodeSegment(rawName))
+        return
+      }
       const asset = await readDocumentAsset(DATA_DIR, name, assetName)
       if (!asset) {
         sendJson(res, 404, { success: false, message: `Asset '${assetName}' not found.` })
@@ -177,17 +232,20 @@ const server = http.createServer(async (req, res) => {
 
     // Load Single Document by query param or pathname (/api/documents/load?id=... or /api/documents/:id)
     if (req.method === 'GET' && (pathname === '/api/documents/load' || pathname.startsWith('/api/documents/'))) {
-      let targetName = url.searchParams.get('id') || url.searchParams.get('filename')
-      if (!targetName && pathname.startsWith('/api/documents/')) {
-        targetName = pathname.replace('/api/documents/', '')
-      }
-
-      if (!targetName) {
+      // The query's name is decoded already; the path's is as the editor encoded it.
+      const fromQuery = url.searchParams.get('id') || url.searchParams.get('filename')
+      const fromPath = pathname.replace('/api/documents/', '')
+      if (!fromQuery && !fromPath) {
         sendJson(res, 400, { success: false, message: 'Filename or document ID is required.' })
         return
       }
 
-      const safeName = sanitizeFilename(targetName)
+      const targetName = fromQuery || decodeSegment(fromPath)
+      const safeName = documentName(targetName)
+      if (!safeName) {
+        refuseName(res, targetName ?? fromPath)
+        return
+      }
       try {
         const found = await readDocumentFolder(DATA_DIR, safeName)
         sendJson(res, 200, {
@@ -204,7 +262,12 @@ const server = http.createServer(async (req, res) => {
 
     // Delete Document
     if (req.method === 'DELETE' && pathname.startsWith('/api/documents/')) {
-      const docId = sanitizeFilename(pathname.replace('/api/documents/', ''))
+      const requested = decodeSegment(pathname.replace('/api/documents/', ''))
+      const docId = documentName(requested)
+      if (!docId) {
+        refuseName(res, requested)
+        return
+      }
       const removed = await removeDocument(DATA_DIR, docId)
       sendJson(res, removed ? 200 : 404, {
         success: removed,
@@ -218,6 +281,11 @@ const server = http.createServer(async (req, res) => {
     // Default 404 Route
     sendJson(res, 404, { success: false, message: 'Endpoint not found' })
   } catch (error) {
+    // A name documents.js refused, its second guard: the request's fault, not the server's.
+    if (error?.code === 'EDOCUMENTNAME') {
+      sendJson(res, 400, { success: false, message: error.message })
+      return
+    }
     console.error('Server error:', error)
     sendJson(res, 500, { success: false, message: error.message || 'Internal Server Error' })
   }

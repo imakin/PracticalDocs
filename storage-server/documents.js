@@ -184,7 +184,39 @@ const readJson = async (file, fallback = null) => {
   }
 }
 
-export const documentDir = (dataDir, name) => path.join(dataDir, name)
+/**
+ * Whether a name can be a document's: the name of a folder directly inside the data folder,
+ * never the data folder itself nor a folder outside it. The server refuses such a name before it
+ * reaches this file (server.js); this is the second guard, so that no name brings anything here
+ * outside the data folder. Dots alone are refused as well: on Windows a name of dots alone is
+ * cut down to nothing, and "..." is the data folder itself there.
+ */
+export const isDocumentName = (dataDir, name) => {
+  if (typeof name !== 'string' || !name || name.includes('\0') || /^\.+$/.test(name)) return false
+  const base = path.resolve(dataDir)
+  return path.dirname(path.resolve(base, name)) === base
+}
+
+export const documentDir = (dataDir, name) => {
+  if (!isDocumentName(dataDir, name)) {
+    throw Object.assign(new Error(`'${String(name)}' is not a document's name.`), {
+      code: 'EDOCUMENTNAME',
+    })
+  }
+  return path.resolve(dataDir, name)
+}
+
+// Work on one document's folder, queued with its other saves and loads. A name documentDir refuses
+// fails the work as any other failure would, as a rejection, and nothing is queued or touched.
+const inDocumentFolder = (dataDir, name, work) => {
+  let dir
+  try {
+    dir = documentDir(dataDir, name)
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  return oneAtATime(dir, () => work(dir))
+}
 
 export const isDocumentFolder = async (dataDir, name) => {
   try {
@@ -252,8 +284,7 @@ const checksumsFor = async (dir, replaced, dropped) => {
  * (`recoverDocuments`). The folder keeps the plain files of adr/0005, under their own names.
  */
 export const writeDocument = (dataDir, name, payload, assets = []) =>
-  oneAtATime(documentDir(dataDir, name), async () => {
-    const dir = documentDir(dataDir, name)
+  inDocumentFolder(dataDir, name, async (dir) => {
     const assetsDir = path.join(dir, ASSETS_DIR)
     await fs.mkdir(assetsDir, { recursive: true })
     await finishJournal(dir)
@@ -377,8 +408,7 @@ export const writeDocument = (dataDir, name, payload, assets = []) =>
   })
 
 export const readDocumentFolder = (dataDir, name) =>
-  oneAtATime(documentDir(dataDir, name), async () => {
-    const dir = documentDir(dataDir, name)
+  inDocumentFolder(dataDir, name, async (dir) => {
     await finishJournal(dir)
     // Hashed as the bytes on disk, before any decoding, so it matches `checksums.txt` - and a file
     // edited by hand since the last save shows a different one.
@@ -402,8 +432,9 @@ export const readDocumentFolder = (dataDir, name) =>
   })
 
 export const readDocumentAsset = async (dataDir, name, assetName) => {
-  await finishJournalQueued(documentDir(dataDir, name))
-  const file = path.join(documentDir(dataDir, name), ASSETS_DIR, safeAssetName(assetName))
+  const dir = documentDir(dataDir, name)
+  await finishJournalQueued(dir)
+  const file = path.join(dir, ASSETS_DIR, safeAssetName(assetName))
   try {
     return { data: await fs.readFile(file), name: safeAssetName(assetName) }
   } catch {
@@ -412,18 +443,19 @@ export const readDocumentAsset = async (dataDir, name, assetName) => {
 }
 
 export const removeDocument = (dataDir, name) =>
-  oneAtATime(documentDir(dataDir, name), async () => {
+  inDocumentFolder(dataDir, name, async (dir) => {
     if (!(await isDocumentFolder(dataDir, name))) {
       return false
     }
-    await fs.rm(documentDir(dataDir, name), { recursive: true, force: true })
+    await fs.rm(dir, { recursive: true, force: true })
     return true
   })
 
 export const listDocuments = async (dataDir) => {
   const documents = []
   for (const entry of await fs.readdir(dataDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) {
+    // A folder made by hand under a name no request could open, such as "...", is left out.
+    if (!entry.isDirectory() || !isDocumentName(dataDir, entry.name)) {
       continue
     }
     // A document's first save, stopped part way, has no document.html until its journal is finished.
@@ -451,7 +483,7 @@ export const listDocuments = async (dataDir) => {
  */
 export const recoverDocuments = async (dataDir) => {
   for (const entry of await fs.readdir(dataDir, { withFileTypes: true }).catch(() => [])) {
-    if (!entry.isDirectory()) {
+    if (!entry.isDirectory() || !isDocumentName(dataDir, entry.name)) {
       continue
     }
     const dir = documentDir(dataDir, entry.name)

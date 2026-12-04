@@ -1,3 +1,10 @@
+### A Document's Name Can No Longer Reach Outside The Storage Folder
+
+- `Found During The Import Work`: the storage server keeps each document in a folder inside its `data/` folder, named by the request, and it let a name made of dots through: a save of ".." wrote `document.html`, `settings.json` and `checksums.txt` into the folder above `data/` - the server's own folder - and deleted the files in its `assets/`; a load of ".." read them back; and its cleaning turned other characters into underscores and then dropped them, so "..~" became ".." too, and a delete of "..~" after such a save removed the server's folder with every document in it. A delete of `/api/documents/.` deleted the document "file-identifier".
+- `Changed`: every route that takes a name - save, load, delete and pictures - refuses with 400 a name that is empty, dots alone, or holds a path separator or a NUL, as sent and once cleaned, and a path with a "." or ".." segment, before it touches a file. Behind that, the document functions refuse any folder that is not directly inside `data/`. `storage-server/server.js`, `storage-server/documents.js`.
+- `What The Writer Sees`: nothing, for any document with an ordinary title. A document titled ".." or "." can no longer be saved to the server, where its save used to land outside the storage folder.
+- `Test script`: `tests/unit/storage-document-names.test.mjs` runs a throwaway copy of the server, logs every file call it makes, and sends "..", ".", "../x", "a/b", "a\b", an encoded "%2e%2e", a NUL and names that cleaned to dots through every route: each is refused with 400, with no file call, nothing changed and no decoy file read back. Before the fix 7 of its route tests fail, with answers read from and files written to outside `data/`.
+
 ### Empty Fields Say What They Take
 
 - `Found While Fixing The Profiles Dialog`: a field with no placeholder of its own shows the component library's, "please enter" or "please select", in lower case and saying nothing about the field. Eleven fields in the dialogs the toolbar opens showed it when they were empty.
