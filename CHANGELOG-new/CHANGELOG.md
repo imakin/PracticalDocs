@@ -1,3 +1,18 @@
+### An Inline Picture Keeps Its Source When Opened Again
+
+- `Found By The Import Session`: an inline picture, the kind Insert > Image > Inline Image puts in a sentence, came back from a save as a picture that never loads. The editor saves it as `<inline-img src="./assets/..." width="..." height="...">`, its source on the element itself, and read it back only from an `<img>` inside that element, which it never writes. Every inline picture in every saved document lost its source and its size on opening.
+- `Now`: an `<inline-img>` with no `<img>` inside is read from its own attributes. Documents saved before the fix open with their inline pictures, since what was saved was right; only the reading was not. `src/extensions/image/index.js`.
+- `What The Writer Sees`: an inline picture opened again is drawn in its sentence, at the size it had.
+- `Test script`: `tests/e2e/inline-picture-reopen.cdp.mjs`.
+  - Case A types a sentence, inserts an inline picture with Insert > Image > Inline Image and the file chooser, saves it with the Save button, starts a New Document, and opens the document again through the Open dialog.
+  - Case B opens, through the Open dialog, a document saved in the old form: `<inline-img src=...>` with nothing inside, put on the test's own server through the save request.
+  - Without the fix (the stack serving ad7b096's `src/extensions/image/index.js`) 8 of its 10 checks pass, and the two that fail are both pictures after opening: not loaded, 0x0. With the fix, 10 of 10.
+  - Run with it, still green: `figure-picture-caption` (20), `image-crop` (36), `document-assets` (17), `edit-before-figures` (30).
+
+  ```bash
+  npm run test:stack -- run inline-picture-reopen
+  ```
+
 ### The Open Dialog Shows A Document's Folder
 
 - `Found`: storage stopped using encrypted `.enc` files in August (`eb7cfea`), and a document has been a folder since. The Open dialog still labelled every document "File: <name>.enc", a file that no longer exists. The storage server's description still read "Encrypted storage server", and the save message the editor falls back on, when a server answers a save without one, said "encrypted & saved".

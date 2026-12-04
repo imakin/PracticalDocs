@@ -60,10 +60,14 @@ const getParsedImageElement = (element) => {
   if (cached) {
     return cached
   }
+  // An inline picture is saved as `<inline-img src="..." width="...">`, its source on the element
+  // itself (InlineImage's renderHTML). Read only from an <img> inside, it lost its source and size
+  // when the document was opened again, and showed as a picture that never loads.
   const sourceElement =
     element.tagName.toLowerCase() === 'img'
       ? element
-      : element.querySelector('img')
+      : element.querySelector('img') ||
+        (element.tagName.toLowerCase() === 'inline-img' ? element : null)
   const parsed = {
     sourceElement,
     attrs: {
