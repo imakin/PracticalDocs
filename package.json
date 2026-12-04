@@ -173,7 +173,8 @@
     "test:e2e:inline-picture-reopen": "node tests/e2e/inline-picture-reopen.cdp.mjs",
     "test:e2e:margin-guides": "node tests/e2e/margin-guides.cdp.mjs",
     "test:e2e:save-refusal-message": "node tests/e2e/save-refusal-message.cdp.mjs",
-    "test:e2e:picture-bubble-keeps-selection": "node tests/e2e/picture-bubble-keeps-selection.cdp.mjs"
+    "test:e2e:picture-bubble-keeps-selection": "node tests/e2e/picture-bubble-keeps-selection.cdp.mjs",
+    "test:e2e:picture-bubble-placement": "node tests/e2e/picture-bubble-placement.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

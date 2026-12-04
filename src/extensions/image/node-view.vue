@@ -1029,6 +1029,15 @@ const setImageNodeSelection = () => {
   }
   editor.value?.commands.focus(undefined, { scrollIntoView: false })
   editor.value?.commands.setNodeSelection(pos)
+  // A click on the picture whose bubble Escape closed selects nothing new, so the bubble would stay
+  // closed. It is asked back.
+  const record = editor.value?.storage?.image
+  if (record && record.bubbleClosedAt !== null && editor.value.isEditable) {
+    record.bubbleClosedAt = null
+    editor.value.view.dispatch(
+      editor.value.state.tr.setMeta('bubbleMenu', 'updatePosition'),
+    )
+  }
 }
 
 const wrapperClick = (event) => {

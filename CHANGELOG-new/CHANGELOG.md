@@ -1,3 +1,10 @@
+### A Picture's Bubble Stays Off The Text, And Escape Closes It
+
+- `Found While Checking Inline Pictures`: a selected picture's bubble stood above the picture. Under a line of text, it hid that line: a click on a word there, or on an inline picture in it, pressed one of the bubble's buttons instead, Flip as it happened.
+- `Now`: a picture tall enough to hold the bubble, with a margin, has it over its own top edge. A shorter picture has it below, when its sheet's text area has room. Only then is it above. The same holds for an inline picture. Escape closes the bubble and changes neither the document nor the selection; a click on the picture brings it back. Other bubbles keep their place.
+- `Where`: `src/components/menus/bubble/index.vue`, `src/extensions/image/index.js`, `src/extensions/image/node-view.vue`.
+- `Test script`: `tests/e2e/picture-bubble-placement.cdp.mjs`.
+
 ### A Picture Stays Selected After A Bubble Action
 
 - `Found While Checking Inline Pictures`: Flip, Rotate, keep proportion, the alignment buttons and Image Floating each dropped the picture's selection. The caret fell into a block picture's caption, or beside an inline one, the picture bubble went away, and every further action needed another click on the picture.

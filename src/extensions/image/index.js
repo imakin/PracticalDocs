@@ -369,6 +369,9 @@ const BaseImage = Image.extend({
       cropper: {
         activePos: null,
       },
+      // The position of the picture whose bubble Escape closed, kept by the block picture's storage
+      // for either kind; the bubble stays closed for it until the selection moves (menus/bubble).
+      bubbleClosedAt: null,
     }
   },
   addAttributes() {
@@ -423,6 +426,21 @@ export const BlockImage = BaseImage.extend({
   isolating: true,
   addKeyboardShortcuts() {
     return {
+      // Escape closes a selected picture's bubble, for either kind, and leaves the document and the
+      // selection as they are. A crop running takes Escape first (the node view) and ends the crop.
+      Escape: ({ editor }) => {
+        const { selection } = editor.state
+        if (
+          !(selection instanceof NodeSelection) ||
+          !IMAGE_NODE_NAMES.includes(selection.node.type.name)
+        ) {
+          return false
+        }
+        editor.storage.image.bubbleClosedAt = selection.from
+        // A transaction of no change, for the bubble to see the record (menus/bubble/index.vue).
+        editor.view.dispatch(editor.state.tr.setMeta('pictureBubble', 'closed'))
+        return true
+      },
       Backspace: ({ editor }) => {
         const { selection } = editor.state
         if (!selection.empty) {
