@@ -160,6 +160,8 @@ import {
 import { updateAttributesWithoutHistory } from '../file'
 
 const DIAGRAM_TYPES = new Set(['mermaid', 'plantuml', 'flowchart'])
+// A new inline picture is drawn at its natural size, but no wider than this, in a sentence.
+const INLINE_IMAGE_MAX_WIDTH = 150
 
 const uploadingImageIds = new Set()
 
@@ -662,6 +664,24 @@ const syncRenderedImageHeight = () => {
   updateAttributes({ height: renderedHeight })
 }
 
+/**
+ * A new inline picture has no size yet. Once it has loaded it takes its natural size and shape, no
+ * wider than INLINE_IMAGE_MAX_WIDTH or its line. Not a step of its own in the history, so one Ctrl+Z
+ * takes back the picture, not first its size.
+ */
+const sizeNewInlineImage = (nextMaxWidth, ratio) => {
+  const natural = Number(imageRef?.naturalWidth || 0)
+  if (!(natural > 0) || !(ratio > 0)) {
+    return false
+  }
+  const width = Math.min(natural, INLINE_IMAGE_MAX_WIDTH, nextMaxWidth)
+  updateNodeAttrsWithoutHistory({
+    width: Number(width.toFixed(2)),
+    height: Number((width / ratio).toFixed(2)),
+  })
+  return true
+}
+
 const clampImageToContainer = () => {
   const { nextMaxWidth, ratio } = syncContainerBounds()
   if (nextMaxWidth <= 14) {
@@ -669,6 +689,9 @@ const clampImageToContainer = () => {
     return false
   }
   const currentWidth = Number(attrs.width)
+  if (attrs.inline && !(currentWidth > 0)) {
+    return sizeNewInlineImage(nextMaxWidth, ratio)
+  }
   if (currentWidth > 0 && currentWidth <= nextMaxWidth) {
     return false
   }

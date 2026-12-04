@@ -442,8 +442,10 @@ export const InlineImage = BaseImage.extend({
       inline: { default: true },
       // Keep proportion is on, as for a block picture, so the resize dots keep the picture's shape
       // unless the writer turns it off. A picture saved with it off is read back with it off.
-      width: { default: 150 },
-      height: { default: 80 },
+      //
+      // No width or height of its own: a new inline picture takes its natural size when it has
+      // loaded (the node view). It used to be 150x80 whatever its shape. A picture saved with a
+      // size, 150x80 included, is read back at that size.
     }
   },
   parseHTML() {

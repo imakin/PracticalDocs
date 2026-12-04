@@ -1,3 +1,10 @@
+### A New Inline Picture Takes Its Own Size And Shape
+
+- `Found By The Test Track`: every inline picture was put in at 150x80, whatever its shape: a small icon was blown up and a wide picture squeezed, and it was saved so.
+- `Now`: a new inline picture takes its natural size and shape, but no wider than 150 px, the width every inline picture used to have. A 48x32 icon is 48x32; a 600x200 picture is 150x50. Its dots make it larger or smaller from there. Taking that size is not a step of its own in the history, so one Ctrl+Z takes the picture back.
+- `Left Alone`: a picture saved with a size, 150x80 included, opens at that size.
+- `Where`: `src/extensions/image/index.js`, `src/extensions/image/node-view.vue`.
+
 ### An Inline Picture's Resize Dots Keep Its Shape And Reach Its Line
 
 - `Found By The Test Track`: an inline picture showed no resize dots. 01 brings them back with its bubble; three faults were left behind them.
