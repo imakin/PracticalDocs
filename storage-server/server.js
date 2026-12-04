@@ -150,7 +150,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
 
-    // Save Document (Encrypted Multi-file by filename/id)
+    // Save Document (one folder, named by filename/id)
     if (req.method === 'POST' && pathname === '/api/documents/save') {
       const body = await parseRequestBody(req)
       const rawTitle = (body.title && body.title.trim() && body.title.trim() !== '测试文档') ? body.title.trim() : 'file-identifier'

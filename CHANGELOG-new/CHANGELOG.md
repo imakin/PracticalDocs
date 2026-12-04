@@ -1,3 +1,10 @@
+### The Open Dialog Shows A Document's Folder
+
+- `Found`: storage stopped using encrypted `.enc` files in August (`eb7cfea`), and a document has been a folder since. The Open dialog still labelled every document "File: <name>.enc", a file that no longer exists. The storage server's description still read "Encrypted storage server", and the save message the editor falls back on, when a server answers a save without one, said "encrypted & saved".
+- `Now`: each row of the Open dialog reads "Folder: <name>", the name of the document's folder on the server, with no extension. The fallback save message reads "Document '<name>' saved to practicaldocs-server successfully!", as the server's own message does. The server's description reads "Storage server for PracticalDocs document folders".
+- `Tests`: six tests found a document's row by the old label. They find it by the new one.
+- `Where`: `src/components/menus/toolbar/base/open-json.vue`, `src/utils/save-to-server.js`, `storage-server/package.json`, `storage-server/server.js`, six tests in `tests/e2e/`, `tests/TEST-PLAN.md`.
+
 ### A Document's Name Can No Longer Reach Outside The Storage Folder
 
 - `Found During The Import Work`: the storage server keeps each document in a folder inside its `data/` folder, named by the request, and it let a name made of dots through: a save of ".." wrote `document.html`, `settings.json` and `checksums.txt` into the folder above `data/` - the server's own folder - and deleted the files in its `assets/`; a load of ".." read them back; and its cleaning turned other characters into underscores and then dropped them, so "..~" became ".." too, and a delete of "..~" after such a save removed the server's folder with every document in it. A delete of `/api/documents/.` deleted the document "file-identifier".

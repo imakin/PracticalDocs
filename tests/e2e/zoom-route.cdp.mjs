@@ -41,7 +41,7 @@ const button = (text) =>
   `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
 const STATUS = `document.querySelector('[data-testid="document-status"]')`
 const rowButton = (name) => `(() => {
-  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && [...el.querySelectorAll('code')].some((c) => c.textContent.trim() === ${JSON.stringify(`${DOCUMENT}.enc`)}))
+  const row = [...document.querySelectorAll('[class*="list-item"]')].find((el) => el.offsetParent && [...el.querySelectorAll('code')].some((c) => c.textContent.trim() === ${JSON.stringify(DOCUMENT)}))
   return row ? [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open Document') : null
 })()`
 const REPLACE = `(() => {

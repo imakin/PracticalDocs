@@ -884,10 +884,11 @@ STATE.md Debt 0: a test's fixture is every setting its assertion depends on. Sti
 
 ### 4.5 Outdated text the tests lean on
 
-- The Open dialog still prints `File: <name>.enc` (`open-json.vue:42`) although documents are plain
-  folders since adr/0005. `document-assets`, `pagination-geometry` and `pagination-pdf-parity` find their
-  row by `File:\s*(\S+?)\.enc`, so correcting the label turns them red; `document-assets-saveas` treats
-  `.enc` as optional and survives.
+- The Open dialog printed `File: <name>.enc` although documents are plain folders since adr/0005.
+  Fixed by capitalize-6/01 (2026-12-04): it prints `Folder: <name>`. The six tests that find their row by
+  that label follow it: `document-assets`, `document-assets-saveas`, `pagination-geometry` and
+  `pagination-pdf-parity` by `Folder:\s*(\S+?)\s`, `zoom-route` and `zoom-pages-like-100` by the bare
+  name in the row's `code`.
 - 43 tests snapshot or remove `practicaldocs:default:document`, a key the editor deletes on every
   load (`src/composables/state.js:5-14`); their comments about a "blank page" are outdated.
 - Several tests look up `.t-dialog`. It works today - dialogs made by `components/modal.vue` still render
@@ -965,9 +966,6 @@ Found while reading and running the tests. None of these is fixed; each wants th
   which PDF does not allow (not tried).
 - **Capitalize capitalises after an apostrophe and after a digit**: "don't stop the 3rd" becomes "Don'T
   Stop The 3Rd" (`src/utils/text-case.js`, any non-letter starts a word).
-- **The Open dialog says `File: <name>.enc`** for every document, although documents are plain folders
-  with no `.enc` file since adr/0005 (`src/components/menus/toolbar/base/open-json.vue:42`). Already known;
-  three tests depend on the wrong text (4.5).
 - **Latent: the storage server's `formatHtml` splits a block tag at a `>` inside an attribute.**
   `formatHtml('<div data-type="block-math" data-latex="x > 0"></div>')` stores `data-latex="x >\n   0"`.
   Chrome 158 escapes `>` in attribute values when it serialises (checked: `x &gt; 0`), so the editor's
@@ -980,10 +978,6 @@ Found while reading and running the tests. None of these is fixed; each wants th
   rule.
 - **`#` followed by a space or Enter makes an empty Title 1, and the words typed next land in a paragraph
   below it**; `##` works. Found by the session that fixed the markdown shortcuts on Enter; no owner yet.
-- **A save message still says "encrypted"**: when a server answers a save with no message of its own,
-  `save-to-server.js:151` shows "Document '...' encrypted & saved to practicaldocs-server successfully!",
-  though documents are stored as plain folders since adr/0005. The storage server always sends its own
-  message, so the writer does not see it today. The unit test leaves this text unpinned on purpose.
 - **A save whose list of pictures is incomplete deletes the pictures it left out**
   (`storage-server/documents.js`): the folder keeps exactly the pictures the save names. That is how
   pruning is meant to work, but a client that sends a partial list loses pictures with no warning.

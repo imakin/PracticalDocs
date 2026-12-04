@@ -39,7 +39,7 @@
                 <div style="display: flex; flex-direction: column;">
                   <strong style="font-size: 14px;">{{ doc.title || doc.filename }}</strong>
                   <span style="font-size: 12px; color: var(--pdoc-text-color-muted, #888);">
-                    File: <code>{{ doc.filename }}.enc</code> &bull; Saved: {{ formatDate(doc.savedAt) }}
+                    Folder: <code>{{ doc.filename }}</code> &bull; Saved: {{ formatDate(doc.savedAt) }}
                   </span>
                 </div>
               </template>

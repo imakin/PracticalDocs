@@ -148,7 +148,7 @@ const saveToOneServer = async (serverUrl, content, page, title, filename) => {
       ok: true,
       message:
         result.message ||
-        `Document '${filename}' encrypted & saved to practicaldocs-server successfully!`,
+        `Document '${filename}' saved to practicaldocs-server successfully!`,
       documentChecksum,
     }
   } catch (error) {

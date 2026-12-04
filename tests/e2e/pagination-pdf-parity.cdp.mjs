@@ -219,7 +219,7 @@ const opened = await evaluate(`(() => {
   const modal = [...document.querySelectorAll('.t-dialog')].find(d => d.textContent.includes('Open & Load Document'))
   if (!modal) return 'MODAL_NOT_OPEN'
   const btns = [...modal.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Open Document')
-  const labels = btns.map(b => { let n = b; for (let i = 0; i < 6 && n; i++) { const m = (n.textContent || '').match(/File:\\s*(\\S+?)\\.enc/); if (m) return m[1]; n = n.parentElement } return '?' })
+  const labels = btns.map(b => { let n = b; for (let i = 0; i < 6 && n; i++) { const m = (n.textContent || '').match(/Folder:\\s*(\\S+?)\\s/); if (m) return m[1]; n = n.parentElement } return '?' })
   const i = labels.indexOf(${JSON.stringify(DOCUMENT)})
   if (i < 0) return 'DOCUMENT_NOT_ON_SERVER'
   btns[i].click(); return 'OPENED'
