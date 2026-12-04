@@ -1,3 +1,8 @@
+### Git Ignores Package Archives And Claude Code's Local Settings
+
+- `Why`: `npm run package` runs `npm pack`, which leaves `practicaldocs-<version>.tgz` in the editor folder, and nothing kept it out of a commit. Claude Code writes the permissions a person grants on their own computer to `.claude/settings.local.json`; they belong to that computer, not to the repository.
+- `What`: `.gitignore` ignores `*.tgz` beside `package/`, and `.claude/settings.local.json` under its own heading. No tracked file is affected; `storage-server/data/` stays ignored as before.
+
 ### A New Inline Picture Takes Its Own Size And Shape
 
 - `Found By The Test Track`: every inline picture was put in at 150x80, whatever its shape: a small icon was blown up and a wide picture squeezed, and it was saved so.

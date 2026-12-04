@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 package/
+*.tgz
 storage-server/data/
 
 # Editor directories and files
@@ -42,6 +43,9 @@ pnpm-lock.yaml
 
 # Test output
 tests/screenshots/
+
+# Claude Code's local settings
+.claude/settings.local.json
 
 # Other
 .DS_Store
