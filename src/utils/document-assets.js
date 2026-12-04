@@ -8,8 +8,43 @@
 const MEDIA_ATTRIBUTES = ['src', 'poster', 'url']
 export const ASSETS_PREFIX = './assets/'
 
+// A picture's Reset All snapshot: its attributes as they were, a JSON string, in the editor's JSON
+// as `initialAttrs` and in the saved HTML as `data-initial-attrs`. It names the picture it started as,
+// which after a crop is no longer the picture shown.
+const SNAPSHOT_ATTRIBUTE = 'initialAttrs'
+const SNAPSHOT_HTML = /\sdata-initial-attrs="([^"]*)"/g
+
+const parseSnapshot = (text) => {
+  try {
+    const parsed = JSON.parse(text)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+const decodeHtmlAttribute = (text) =>
+  text
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&nbsp;', '\u00a0')
+    .replaceAll('&amp;', '&')
+
+const htmlSnapshots = (html) =>
+  typeof html === 'string'
+    ? [...html.matchAll(SNAPSHOT_HTML)]
+        .map((match) => parseSnapshot(decodeHtmlAttribute(match[1])))
+        .filter(Boolean)
+    : []
+
 // Bytes of everything uploaded this session, so a save can carry what the folder does not yet hold.
 const uploaded = new Map()
+
+// A blob url ends at a quote, a space or a backslash, and at `&`: inside an HTML attribute the quotes
+// around it are written `&quot;`. No blob url holds an `&`.
+const BLOB_URL = /blob:[^"'\s\\&]+/g
 
 const toHex = (buffer) =>
   [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -225,6 +260,8 @@ const collectMediaSources = (payload) => {
     for (const [key, item] of Object.entries(value)) {
       if (MEDIA_ATTRIBUTES.includes(key) && typeof item === 'string') {
         sources.add(item)
+      } else if (key === SNAPSHOT_ATTRIBUTE && typeof item === 'string') {
+        fromAttributes(parseSnapshot(item))
       } else {
         fromAttributes(item)
       }
@@ -232,6 +269,9 @@ const collectMediaSources = (payload) => {
   }
   fromAttributes(payload.json)
   fromAttributes(payload.snapshot)
+  for (const snapshot of htmlSnapshots(payload.html)) {
+    fromAttributes(snapshot)
+  }
   for (const match of String(payload.html || '').matchAll(
     /\s(?:src|poster|url)="([^"]*)"/g,
   )) {
@@ -243,7 +283,7 @@ const collectMediaSources = (payload) => {
 const collectBlobUrls = (payload) => {
   const urls = new Set()
   const scan = (text) => {
-    for (const match of text.matchAll(/blob:[^"'\s\\]+/g)) {
+    for (const match of text.matchAll(BLOB_URL)) {
       urls.add(match[0])
     }
   }
@@ -251,6 +291,70 @@ const collectBlobUrls = (payload) => {
   eachString(payload.snapshot, scan)
   eachString(payload.html, scan)
   return [...urls]
+}
+
+/**
+ * A Reset All snapshot whose picture is a blob nothing can read any more is dropped from the save.
+ *
+ * Such a picture cannot be saved, and a snapshot naming it stopped the whole save: "media file(s)
+ * could not be prepared". Losing the snapshot costs Reset All for that one picture, which is told to
+ * the console, not to the writer, since there is nothing the writer can do about it. Called after the
+ * blobs still readable have been rescued into `uploaded`.
+ */
+const isDeadBlob = (value) =>
+  typeof value === 'string' && value.startsWith('blob:') && !uploaded.has(value)
+
+const deadSnapshotPicture = (snapshot) =>
+  snapshot && MEDIA_ATTRIBUTES.map((key) => snapshot[key]).find(isDeadBlob)
+
+const warnDroppedSnapshot = (picture) =>
+  console.warn(
+    `Reset All's snapshot of a picture was left out of the save: the picture it started as (${picture}) can no longer be read. That picture can no longer be reset to it.`,
+  )
+
+const dropDeadSnapshots = (payload) => {
+  const dropped = new Set()
+  const fromValue = (value) => {
+    if (Array.isArray(value)) {
+      return value.map(fromValue)
+    }
+    if (!value || typeof value !== 'object') {
+      return value
+    }
+    const next = {}
+    for (const [key, item] of Object.entries(value)) {
+      if (key === SNAPSHOT_ATTRIBUTE && typeof item === 'string') {
+        const dead = deadSnapshotPicture(parseSnapshot(item))
+        if (dead) {
+          dropped.add(dead)
+          next[key] = null
+          continue
+        }
+      }
+      next[key] = fromValue(item)
+    }
+    return next
+  }
+  const html =
+    typeof payload.html === 'string'
+      ? payload.html.replace(SNAPSHOT_HTML, (whole, value) => {
+          const dead = deadSnapshotPicture(
+            parseSnapshot(decodeHtmlAttribute(value)),
+          )
+          if (!dead) {
+            return whole
+          }
+          dropped.add(dead)
+          return ''
+        })
+      : payload.html
+  dropped.forEach(warnDroppedSnapshot)
+  return {
+    ...payload,
+    json: fromValue(payload.json),
+    snapshot: fromValue(payload.snapshot),
+    html,
+  }
 }
 
 /**
@@ -288,12 +392,16 @@ export const collectAssets = async (payload, destination = {}) => {
       uploaded.set(url, rescued)
     }
   }
+  const saving = dropDeadSnapshots(payload)
 
   const assets = new Map()
   const replacements = new Map()
   const takenBy = new Map()
+  // One picture's bytes are stored once, under the first name they came with, however many sources
+  // name them: a picture and its Reset All snapshot are often the same picture under two addresses.
+  const nameOfBytes = new Map()
 
-  for (const source of collectMediaSources(payload)) {
+  for (const source of collectMediaSources(saving)) {
     const found = describeSource(source)
     if (!found) {
       continue
@@ -306,6 +414,10 @@ export const collectAssets = async (payload, destination = {}) => {
         found.type = found.type || fetched.type
         found.sha256 = found.sha256 || fetched.sha256
       }
+    }
+    if (found.sha256 && nameOfBytes.has(found.sha256)) {
+      replacements.set(source, assetPath(nameOfBytes.get(found.sha256)))
+      continue
     }
     // Two different images can arrive under one name; the second gets a suffix so neither is lost.
     let name = safeAssetName(found.name)
@@ -321,6 +433,9 @@ export const collectAssets = async (payload, destination = {}) => {
       name = `${stem}-${attempt}${extension}`
     }
     takenBy.set(name, identity)
+    if (found.sha256) {
+      nameOfBytes.set(found.sha256, name)
+    }
 
     const existing = assets.get(name)
     if (!existing) {
@@ -347,9 +462,9 @@ export const collectAssets = async (payload, destination = {}) => {
   }
 
   return {
-    json: mapStrings(payload.json, fold),
-    snapshot: mapStrings(payload.snapshot, fold),
-    html: typeof payload.html === 'string' ? fold(payload.html) : payload.html,
+    json: mapStrings(saving.json, fold),
+    snapshot: mapStrings(saving.snapshot, fold),
+    html: typeof saving.html === 'string' ? fold(saving.html) : saving.html,
     assets: [...assets.values()],
   }
 }
@@ -357,7 +472,9 @@ export const collectAssets = async (payload, destination = {}) => {
 /** Expands relative asset paths into URLs this editor can fetch from the server it loaded from. */
 export const resolveAssets = (value, baseUrl, documentId) =>
   mapStrings(value, (text) =>
-    text.replace(/\.?\/?assets\/([^"'?#\s\\)]+)/g, (whole, name) =>
+    // An asset name never holds `&` (`safeAssetName`), and inside an HTML attribute a JSON string's
+    // closing quote is `&quot;`: the name stops there.
+    text.replace(/\.?\/?assets\/([^"'?#\s\\)&]+)/g, (whole, name) =>
       whole.startsWith('./assets/') || whole.startsWith('assets/') || whole.startsWith('/assets/')
         ? assetUrl(baseUrl, documentId, decodeURIComponent(name))
         : whole,
@@ -368,7 +485,7 @@ export const resolveAssets = (value, baseUrl, documentId) =>
 export const findUnresolvedMedia = (payload) => {
   const found = new Set()
   const scan = (text) => {
-    for (const match of text.matchAll(/blob:[^"'\s\\]+/g)) {
+    for (const match of text.matchAll(BLOB_URL)) {
       found.add(match[0])
     }
   }

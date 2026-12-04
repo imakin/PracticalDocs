@@ -34,6 +34,55 @@ const parseInitialImageAttrs = (value) => {
   }
 }
 
+// What Reset All puts back, compared to decide whether the snapshot says anything the picture does
+// not already say.
+const RESET_COMPARED_ATTRS = [
+  'src',
+  'width',
+  'height',
+  'angle',
+  'flipX',
+  'flipY',
+  'left',
+  'top',
+  'draggable',
+  'rotatable',
+  'equalProportion',
+]
+
+const sameResetValue = (a, b) => {
+  const empty = (value) => value === null || value === undefined || value === ''
+  if (empty(a) || empty(b)) {
+    return empty(a) && empty(b)
+  }
+  const numberA = Number(a)
+  const numberB = Number(b)
+  if (Number.isFinite(numberA) && Number.isFinite(numberB)) {
+    return Math.abs(numberA - numberB) < 0.01
+  }
+  return String(a) === String(b)
+}
+
+/**
+ * Reset All's snapshot, as the saved document carries it.
+ *
+ * It was never written, so a document opened again had no snapshot: Reset All was not offered, and
+ * the next click took a new one of the picture as it then was, cropped or resized. It is written only
+ * when the picture has changed since, so a picture never touched carries nothing extra. The picture
+ * it names is saved with the document (`collectAssets`), and the save folds its address like any
+ * other.
+ */
+const renderInitialImageAttrs = (attributes) => {
+  const snapshot = parseInitialImageAttrs(attributes?.initialAttrs)
+  if (!snapshot) {
+    return {}
+  }
+  const changed = RESET_COMPARED_ATTRS.some(
+    (name) => !sameResetValue(snapshot[name], attributes[name]),
+  )
+  return changed ? { 'data-initial-attrs': attributes.initialAttrs } : {}
+}
+
 const parseDimensionValue = (rawValue) => {
   if (!rawValue) {
     return null
@@ -185,7 +234,8 @@ const createImageAttributes = () => ({
   inline: { default: false },
   initialAttrs: {
     default: null,
-    renderHTML: () => ({}),
+    parseHTML: (element) => element.getAttribute('data-initial-attrs'),
+    renderHTML: renderInitialImageAttrs,
   },
 })
 

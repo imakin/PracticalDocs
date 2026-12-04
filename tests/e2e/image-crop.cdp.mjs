@@ -22,15 +22,21 @@
  *   it was and the button reads Crop Image.
  * - Case H: a picture with more pixels than it is shown at (1600x1000, drawn in the column): the crop is
  *   the box's size on the page and keeps the source's resolution, more pixels than it is drawn at.
+ * - Case I: the document, its two pictures cropped, is saved with the Save button to the test's own
+ *   server. A cropped picture could not be saved: Reset All's snapshot still named the picture it was
+ *   cut from, by an address the save did not carry, and the save refused it. The saved folder holds
+ *   both crops and both originals, and document.html each picture's snapshot.
  *
  * Every crop applied is the box exactly, to half a pixel. Every time the picture is clicked, one click
  * must select it and bring its bubble - after Ctrl+Z too, where it once took two.
  *
  * What is read is the picture as drawn and as the document holds it (its id, picture, width and
  * height), never driven through the editor. The picture is a PNG made here, written to a folder of the
- * test's own under the system's temporary folder and removed on every way out; nothing is saved.
+ * test's own under the system's temporary folder and removed on every way out. The one save, Case I,
+ * goes to the test's own server, into a document of the test's own removed before and after.
  *
- * Endpoints come from CDP_URL and EDITOR_URL. Per adr/0006 there is no built-in fallback.
+ * Endpoints come from CDP_URL, EDITOR_URL, STORAGE_URL and STORAGE_DATA_DIR. Per adr/0006 there is no
+ * built-in fallback.
  */
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -42,6 +48,10 @@ import WebSocket from 'ws'
 import { openEditor, request, required, sleep } from './lib/harness.mjs'
 
 const CDP = required('CDP_URL').replace(/\/$/, '')
+const STORAGE = required('STORAGE_URL').replace(/\/$/, '')
+const DATA = path.resolve(required('STORAGE_DATA_DIR'))
+const DOC = 'pdoc-test-image-crop'
+const removeOwnDocument = () => request('DELETE', `${STORAGE}/api/documents/${DOC}`).catch(() => null)
 
 // The picture: 320x200, four coloured quarters, big enough for its crop box to be handled by hand.
 const WIDTH = 320
@@ -86,8 +96,10 @@ await fs.writeFile(PICTURE_FILE, png())
 const BIG_FILE = path.join(folder, 'besar.png')
 await fs.writeFile(BIG_FILE, png(1600, 1000))
 
-const t = await openEditor({ name: 'image-crop' })
+await removeOwnDocument()
+const t = await openEditor({ name: 'image-crop', serverUrl: `${STORAGE}/api/documents/save` })
 t.atExit(() => fs.rm(folder, { recursive: true, force: true }))
+t.atExit(removeOwnDocument)
 const { evaluate, click, clickAt, type, key, ctrl, check, byText } = t
 
 const chooser = await (async () => {
@@ -352,4 +364,37 @@ check('the crop is the box, to half a pixel', !!croppedBig && !!boxH && croppedB
 const scale = 1600 / big.width
 check('and keeps the source\'s resolution: more pixels than it is drawn at', nw > boxH.width && Math.abs(nw - boxH.width * scale) <= 2 && Math.abs(nh - boxH.height * scale) <= 2, `${nw}x${nh} pixels for a box of ${boxH.width}x${boxH.height} at ${scale.toFixed(3)} pixels a point`)
 
-await t.done('Crop Image starts a crop and Apply Crop applies it, exactly the box; Escape, a click outside and Ctrl+Z leave the picture as it was.')
+console.log('\nCase I: the document with its cropped pictures saves')
+const button = (text) =>
+  `[...document.querySelectorAll('button')].find((el) => el.offsetParent && el.textContent.trim() === ${JSON.stringify(text)})`
+const STATUS = `[...document.querySelectorAll('button')].find((el) => el.offsetParent && /^(Unsaved|Saved)/.test((el.textContent || '').trim()))`
+const FILE_NAME = `[...document.querySelectorAll('.pdoc-server-url-field')].find((el) => el.offsetParent && (el.querySelector('.pdoc-server-url-label')?.textContent || '').startsWith('File Name'))?.querySelector('input')`
+const messages = () =>
+  evaluate(`[...document.querySelectorAll('[class*="message"]')].filter((el) => el.offsetParent).map((el) => (el.textContent || '').trim()).filter(Boolean)`)
+await key('Escape')
+await click('the line after the picture', `[...document.querySelectorAll('.ProseMirror > p')].pop()`)
+await sleep(500)
+await click('the save status button', STATUS)
+await until(button('Open Document...'))
+const nameSpot = await t.centreOf(FILE_NAME)
+await clickAt(nameSpot.x, nameSpot.y, { clickCount: 3 })
+await type(DOC)
+await sleep(300)
+await click('Save', button('Save'))
+let saved = ''
+for (let i = 0; i < 40 && !saved; i += 1) {
+  await sleep(250)
+  saved = (await messages()).find((m) => m.includes(DOC) || /could not|failed/i.test(m)) || ''
+}
+check('Save saves the document with its cropped pictures', saved.includes(DOC) && !/could not|failed/i.test(saved), saved)
+const html = await fs.readFile(path.join(DATA, DOC, 'document.html'), 'utf8').catch(() => '')
+const files = await fs.readdir(path.join(DATA, DOC, 'assets')).catch(() => [])
+const shown = [...html.matchAll(/<img src="\.\/assets\/([^"]+)"/g)].map((m) => decodeURIComponent(m[1]))
+const snapshots = [...html.matchAll(/data-initial-attrs="([^"]*)"/g)].map((m) => JSON.parse(m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')))
+const startedAs = snapshots.map((snap) => decodeURIComponent(String(snap.src || '').replace(/^\.\/assets\//, '')))
+console.log(`  the folder: ${JSON.stringify(files)}; shown: ${JSON.stringify(shown)}; started as: ${JSON.stringify(startedAs)}`)
+check('both cropped pictures are in the folder', shown.length === 2 && shown.every((name) => files.includes(name)), JSON.stringify({ shown, files }))
+check('and so are the pictures they were cut from, named by their Reset All snapshots', snapshots.length === 2 && startedAs.every((name) => files.includes(name)), JSON.stringify({ startedAs, files }))
+check('document.html holds no blob address', !html.includes('blob:'))
+
+await t.done('Crop Image starts a crop and Apply Crop applies it, exactly the box; Escape, a click outside and Ctrl+Z leave the picture as it was; the cropped pictures save.')

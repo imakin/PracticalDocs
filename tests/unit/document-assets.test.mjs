@@ -8,6 +8,7 @@ import {
   collectAssets,
   findUnresolvedMedia,
   parseAssetPath,
+  registerUpload,
   resolveAssets,
   safeAssetName,
   serverBaseUrl,
@@ -168,4 +169,84 @@ test('text that merely mentions assets is left alone', async () => {
   })
   assert.equal(packed.json.text, 'lihat folder assets/ untuk gambar')
   assert.equal(packed.assets.length, 0)
+})
+
+// A picture's Reset All snapshot, as the editor's JSON holds it and as the saved HTML writes it.
+const snapshotOf = (attrs) => JSON.stringify(attrs)
+const inHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+const pngBytes = (seed) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, seed, seed + 1, seed + 2])
+
+test('a cropped picture saves, and its Reset All snapshot keeps the picture it started as', async () => {
+  resetFetch()
+  const original = await registerUpload(new File([pngBytes(1)], 'lebar.png', { type: 'image/png' }))
+  const cropped = await registerUpload(new File([pngBytes(9)], 'potongan.png', { type: 'image/png' }))
+  const snapshot = snapshotOf({ src: original.url, width: 600, height: 200 })
+  const packed = await collectAssets(
+    {
+      json: { type: 'doc', content: [{ type: 'image', attrs: { src: cropped.url, width: 300, initialAttrs: snapshot } }] },
+      html: `<figure data-type="image" data-initial-attrs="${inHtml(snapshot)}"><img src="${cropped.url}" width="300"></figure>`,
+    },
+    { documentId: DOC, serverUrl: SAVE_URL },
+  )
+  assert.deepEqual(findUnresolvedMedia(packed), [], 'nothing is left for the save to refuse')
+  assert.deepEqual(packed.assets.map((a) => a.name).sort(), ['lebar.png', 'potongan.png'])
+  assert.ok(packed.assets.every((a) => a.data), 'both carry their bytes')
+  assert.equal(JSON.parse(packed.json.content[0].attrs.initialAttrs).src, './assets/lebar.png')
+  assert.ok(packed.html.includes('data-initial-attrs="{&quot;src&quot;:&quot;./assets/lebar.png&quot;'), packed.html)
+  assert.ok(packed.html.includes('<img src="./assets/potongan.png"'), packed.html)
+})
+
+test('a picture and its snapshot under two addresses of the same bytes are stored once', async () => {
+  resetFetch()
+  const shown = await registerUpload(new File([pngBytes(20)], 'ikon.png', { type: 'image/png' }))
+  // The snapshot was taken while the picture still had the address it was put in with.
+  const first = 'blob:http://localhost/ikon-before-upload'
+  FETCHABLE.set(first, pngBytes(20))
+  const packed = await collectAssets(
+    {
+      json: { type: 'doc', content: [{ type: 'image', attrs: { src: shown.url, width: 80, initialAttrs: snapshotOf({ src: first, width: 48 }) } }] },
+    },
+    { documentId: DOC, serverUrl: SAVE_URL },
+  )
+  assert.deepEqual(packed.assets.map((a) => a.name), ['ikon.png'])
+  assert.equal(JSON.parse(packed.json.content[0].attrs.initialAttrs).src, './assets/ikon.png')
+  assert.deepEqual(findUnresolvedMedia(packed), [])
+})
+
+test('a snapshot whose picture can no longer be read is left out, with a console warning, and the save goes on', async () => {
+  resetFetch()
+  const shown = await registerUpload(new File([pngBytes(40)], 'tampil.png', { type: 'image/png' }))
+  const dead = 'blob:http://localhost/gone'
+  const snapshot = snapshotOf({ src: dead, width: 600 })
+  const warnings = []
+  const warn = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  let packed
+  try {
+    packed = await collectAssets(
+      {
+        json: { type: 'doc', content: [{ type: 'image', attrs: { src: shown.url, initialAttrs: snapshot } }] },
+        html: `<figure data-type="image" data-initial-attrs="${inHtml(snapshot)}"><img src="${shown.url}"></figure>`,
+      },
+      { documentId: DOC, serverUrl: SAVE_URL },
+    )
+  } finally {
+    console.warn = warn
+  }
+  assert.deepEqual(findUnresolvedMedia(packed), [], 'the save is not refused')
+  assert.equal(packed.json.content[0].attrs.initialAttrs, null)
+  assert.ok(!packed.html.includes('data-initial-attrs'), packed.html)
+  assert.ok(packed.html.includes('<img src="./assets/tampil.png"'), packed.html)
+  assert.equal(warnings.length, 1)
+  assert.ok(warnings[0].includes(dead), warnings[0])
+})
+
+test('an asset path inside a saved snapshot is pointed at the server on load', async () => {
+  const content = `<figure data-type="image" data-initial-attrs="${inHtml(snapshotOf({ src: './assets/lebar.png', width: 600 }))}"><img src="./assets/potongan.png"></figure>`
+  const resolved = resolveAssets({ content }, BASE, DOC)
+  assert.ok(
+    resolved.content.includes(`&quot;src&quot;:&quot;${assetUrl(BASE, DOC, 'lebar.png')}&quot;,&quot;width&quot;:600`),
+    resolved.content,
+  )
+  assert.ok(resolved.content.includes(`<img src="${assetUrl(BASE, DOC, 'potongan.png')}">`), resolved.content)
 })
