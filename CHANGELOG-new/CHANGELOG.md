@@ -1,3 +1,10 @@
+### A Picture Stays Selected After A Bubble Action
+
+- `Found While Checking Inline Pictures`: Flip, Rotate, keep proportion, the alignment buttons and Image Floating each dropped the picture's selection. The caret fell into a block picture's caption, or beside an inline one, the picture bubble went away, and every further action needed another click on the picture.
+- `Now`: the picture stays selected with its bubble, so actions follow one another. A change that deletes the picture, or that moves the caret on purpose, is left alone.
+- `Where`: `src/extensions/image/index.js`.
+- `Test script`: `tests/e2e/picture-bubble-keeps-selection.cdp.mjs`.
+
 ### A Refused Save Says Why
 
 - `Found With The Storage Server's New Answers`: when a save failed, the message read "Failed to save to server (<address>): HTTP 400" and no more. The storage server answers a request it refuses with HTTP 400 and its reason, and a failure of its own with HTTP 500, a code and a message that names no path, but the editor never read the answer, so the writer was not told why.

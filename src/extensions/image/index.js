@@ -309,6 +309,47 @@ const getSelectedImageNode = (selection) => {
   return getSelectedAncestorNode(selection?.$from, IMAGE_NODE_NAMES)
 }
 
+/**
+ * A selected picture stays selected when one of its attributes changes.
+ *
+ * Flip, Rotate, keep proportion, the alignment buttons, Image Floating, and the picture's own view when
+ * it records its size, all change an attribute by putting a new copy of the picture in its place
+ * (`setNodeMarkup`). The selection is carried across that only as a position: for a block picture it
+ * fell into the caption, for an inline one beside it. The picture bubble went away, and each further
+ * action needed another click on the picture.
+ *
+ * So when a picture was selected before a change and the change did not set a selection of its own,
+ * the picture still standing at that place is selected again. A change that deleted the picture, or
+ * that moved the caret on purpose (Title focusing the caption), is left alone.
+ */
+const keepPictureSelected = () =>
+  new Plugin({
+    key: new PluginKey('image-keep-selection'),
+    appendTransaction(transactions, oldState, newState) {
+      const before = oldState.selection
+      if (
+        !(before instanceof NodeSelection) ||
+        !IMAGE_NODE_NAMES.includes(before.node.type.name) ||
+        newState.selection instanceof NodeSelection ||
+        !transactions.some((tr) => tr.docChanged) ||
+        transactions.some((tr) => tr.selectionSet)
+      ) {
+        return null
+      }
+      const pos = transactions.reduce(
+        (at, tr) => tr.mapping.map(at, -1),
+        before.from,
+      )
+      const node = newState.doc.nodeAt(pos)
+      if (node?.type !== before.node.type) {
+        return null
+      }
+      return newState.tr
+        .setSelection(NodeSelection.create(newState.doc, pos))
+        .setMeta('addToHistory', false)
+    },
+  })
+
 const getResetImageAttrs = (node) => {
   const initialAttrs = parseInitialImageAttrs(node?.attrs?.initialAttrs)
   if (!initialAttrs) {
@@ -451,6 +492,8 @@ export const BlockImage = BaseImage.extend({
           transformPastedHTML: (html) => normalizePastedHtmlImages(html),
         },
       }),
+      // Here only, not on the inline picture as well: one plugin keeps either kind selected.
+      keepPictureSelected(),
     ]
   },
   addCommands() {
