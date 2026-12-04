@@ -2153,11 +2153,17 @@ class PaginationDriver {
         `width: ${out(box.width)}px`,
         `height: ${out(box.height)}px`,
       ].join(';')
-      if (element.dataset.geometry !== style) {
-        element.dataset.geometry = style
+      const columnTop = out(box.marginTop)
+      const columnBottom = out(box.height - box.marginBottom)
+      // Compared with everything the sheet is drawn from, its guides as well as its box, and
+      // written only when that changed, so a pass that moves nothing writes nothing. Compared on
+      // the box alone, an A4 sheet whose margins changed kept the guides of the margins before.
+      const drawn = `${style};guides: ${columnTop} ${columnBottom}`
+      if (element.dataset.geometry !== drawn) {
+        element.dataset.geometry = drawn
         element.style.cssText = style
-        element.children[0].style.top = `${out(box.marginTop)}px`
-        element.children[1].style.top = `${out(box.height - box.marginBottom)}px`
+        element.children[0].style.top = `${columnTop}px`
+        element.children[1].style.top = `${columnBottom}px`
       }
     }
   }

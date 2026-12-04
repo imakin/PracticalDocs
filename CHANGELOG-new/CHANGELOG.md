@@ -1,3 +1,10 @@
+### The Margin Lines Follow The Margins
+
+- `Found By The Test Track`: each sheet shows two thin lines where its text column begins and ends. They were moved only when the sheet itself changed size or place, and a change of the margins alone does not change an A4 sheet, so after setting 1 cm margins every sheet still showed its lines 2.54 cm in while the text sat 1 cm in. Only sheets the change added had the right lines.
+- `Changed`: a sheet is redrawn when anything it is drawn from changes, its margin lines as well as its box, and still only then. `src/extensions/pagination/index.js`.
+- `What The Writer Sees`: the margin lines move with the margins set in Page Settings, on every sheet. Opening and typing cost what they did.
+- `Test script`: `tests/e2e/margin-guides.cdp.mjs` types a document over several sheets, sets 1 cm margins and then 3 cm at the top and 2 cm at the foot through Page Settings, and checks every sheet's two lines against the margins and against the text. Before the fix 8 of its 20 checks fail; after, all 20.
+
 ### An Inline Picture Keeps Its Source When Opened Again
 
 - `Found By The Import Session`: an inline picture, the kind Insert > Image > Inline Image puts in a sentence, came back from a save as a picture that never loads. The editor saves it as `<inline-img src="./assets/..." width="..." height="...">`, its source on the element itself, and read it back only from an `<img>` inside that element, which it never writes. Every inline picture in every saved document lost its source and its size on opening.
