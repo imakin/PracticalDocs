@@ -1,3 +1,14 @@
+### A Refused Save Says Why
+
+- `Found With The Storage Server's New Answers`: when a save failed, the message read "Failed to save to server (<address>): HTTP 400" and no more. The storage server answers a request it refuses with HTTP 400 and its reason, and a failure of its own with HTTP 500, a code and a message that names no path, but the editor never read the answer, so the writer was not told why.
+- `Now`: the message gives the server's reason after the status, for example "Failed to save to server (<address>): HTTP 400. The save is refused: its body is not JSON." A code the message does not already hold follows it in brackets; a code with no message follows the status, "HTTP 500 (ENOSPC)". An answer that is not JSON, or says nothing, gives the status alone, as before. The status button still says Unsaved, and autosave still tries again on its next tick.
+- `Where`: `src/utils/save-to-server.js`.
+- `Test script`: `tests/e2e/save-refusal-message.cdp.mjs`, which saves through a proxy of its own that answers a save with the refusal each case gives.
+
+  ```bash
+  npm run test:stack -- run save-refusal-message
+  ```
+
 ### A Save That Names No Document Is Refused
 
 - `Found By The Test Track`: a save sent to the storage server with an empty body, or with no file name, id or title, was taken for the document "file-identifier" and written over it - an empty body left it an empty document.

@@ -175,7 +175,7 @@ test('a first server that fails makes the save an error even when the second one
   servers.set(SECOND, saved())
   const result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
   assert.equal(result.status, 'error')
-  assert.equal(result.message, `First server: Failed to save to server (${FIRST}): HTTP 500 Saved to the second server only.`)
+  assert.equal(result.message, `First server: Failed to save to server (${FIRST}): HTTP 500. down. Saved to the second server only.`)
   assert.equal('documentChecksum' in result, false, 'no checksum when the first server wrote nothing')
 })
 
@@ -217,4 +217,42 @@ test('a picture that only exists as a blob of this tab is refused before anythin
   assert.equal(result.status, 'error')
   assert.equal(result.message, '1 media file(s) could not be prepared for saving. Re-insert them and try again.')
   assert.equal(requests.filter((r) => r.method === 'POST').length, 0)
+})
+
+// A refusal, answered the way the storage server answers one, or not.
+const refusing = (status, body, type = 'application/json') => () =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': type } })
+
+test('a refused save says what the server said about it', async () => {
+  fresh()
+  servers.set(FIRST, refusing(400, { success: false, message: 'The save is refused: its body is not JSON.' }))
+  const result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.status, 'error')
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 400. The save is refused: its body is not JSON.`)
+})
+
+test('a server failure with a code says the code once', async () => {
+  fresh()
+  servers.set(FIRST, refusing(500, { code: 'EEXIST', message: 'The storage server could not complete the request (EEXIST).' }))
+  let result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 500. The storage server could not complete the request (EEXIST).`)
+  fresh()
+  servers.set(FIRST, refusing(500, { code: 'EIO', message: 'The disk did not answer' }))
+  result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 500. The disk did not answer (EIO).`)
+  fresh()
+  servers.set(FIRST, refusing(500, { code: 'EIO' }))
+  result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 500 (EIO)`)
+})
+
+test('a refusal whose answer is not JSON, or says nothing, gives the status alone', async () => {
+  fresh()
+  servers.set(FIRST, refusing(502, '<html><body>Bad Gateway</body></html>', 'text/html'))
+  let result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 502`)
+  fresh()
+  servers.set(FIRST, refusing(500, { success: false }))
+  result = await saveDocumentToServer(content(), PAGE, { title: 'x' })
+  assert.equal(result.message, `Failed to save to server (${FIRST}): HTTP 500`)
 })

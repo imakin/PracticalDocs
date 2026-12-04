@@ -171,7 +171,8 @@
     "test:e2e:page-number-persistence": "node tests/e2e/page-number-persistence.cdp.mjs",
     "test:e2e:real-dom-element-rendering": "node tests/e2e/test-real-dom-element-rendering.cdp.mjs",
     "test:e2e:inline-picture-reopen": "node tests/e2e/inline-picture-reopen.cdp.mjs",
-    "test:e2e:margin-guides": "node tests/e2e/margin-guides.cdp.mjs"
+    "test:e2e:margin-guides": "node tests/e2e/margin-guides.cdp.mjs",
+    "test:e2e:save-refusal-message": "node tests/e2e/save-refusal-message.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",

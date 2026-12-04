@@ -78,6 +78,28 @@ const mirrorLocally = (content) => {
 export const SECOND_SERVER_URL_KEY = 'practicaldocs:server-url-2'
 
 /**
+ * What a server that refused a save said about it, after its status: `HTTP 400. The save is refused:
+ * its body is not JSON.` The storage server answers a refusal with a reason in `message`, and a failure
+ * of its own with a `code` and a message that names no path. The code is added when the message does
+ * not already hold it. An answer that is not JSON, or says nothing, leaves the status alone, as before.
+ */
+const refusalText = async (response) => {
+  let answer = null
+  try {
+    answer = await response.json()
+  } catch {
+    // Not JSON: a proxy's page, an empty body. The status is all there is.
+  }
+  const message = typeof answer?.message === 'string' ? answer.message.trim() : ''
+  const code = typeof answer?.code === 'string' ? answer.code.trim() : ''
+  if (!message) {
+    return code ? `HTTP ${response.status} (${code})` : `HTTP ${response.status}`
+  }
+  const reason = code && !message.includes(code) ? `${message} (${code})` : message
+  return `HTTP ${response.status}. ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`
+}
+
+/**
  * One server's half of a save. `{ ok, message, documentChecksum }`, never a throw: with two servers,
  * one failing must not hide what happened on the other.
  *
@@ -125,7 +147,7 @@ const saveToOneServer = async (serverUrl, content, page, title, filename) => {
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`)
+      throw new Error(await refusalText(response))
     }
 
     const result = await response.json()
