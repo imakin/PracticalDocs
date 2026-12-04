@@ -1,3 +1,8 @@
+### The Margin Check Looks At Every Sheet
+
+- `Found By perf-layout`, with the margin guide fix: `pagination-geometry`'s check that changing the bottom margin repaginates compared only the largest bottom margin drawn on any sheet. That passed while every sheet that existed before the change kept its old guide line, since the sheets the change added had the new one. The check now compares the smallest drawn margin as well, so every sheet must be drawn with the new margin. Its comment no longer takes those stale guides for sections' own margins. `tests/e2e/pagination-geometry.cdp.mjs`.
+- `Checked`: before the guide fix, 13 of 14, the bottom margin drawn 96-227 px across the sheets; with it, 14 of 14, every sheet at 227 px.
+
 ### The Margin Lines Follow The Margins
 
 - `Found By The Test Track`: each sheet shows two thin lines where its text column begins and ends. They were moved only when the sheet itself changed size or place, and a change of the margins alone does not change an A4 sheet, so after setting 1 cm margins every sheet still showed its lines 2.54 cm in while the text sat 1 cm in. Only sheets the change added had the right lines.

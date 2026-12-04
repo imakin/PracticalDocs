@@ -458,9 +458,11 @@ const remarginedSettled = await waitForLayout(before)
 const remargined = await evaluate(liveStats)
 // Lines inside the drawn columns are not enough: an engine that never solves again keeps drawing the
 // old columns, and the text still fits them. So the engine must have solved again for the change, and
-// drawn sheets with the new margin. Not every sheet: a section can carry a bottom margin of its own
-// (on the thesis some keep 113px, on tesis4 96px), which a change of the document's margin leaves alone.
-const takenUp = remarginedSettled && Math.abs(remargined.drawnBottom.max - remargined.marginBottom) <= 1
+// drawn every sheet with the new margin: the smallest drawn margin as well as the largest. The largest
+// alone passed while the sheets drawn before the change kept their old guide lines and only the sheets
+// the change added had the new one (113px beside 227px on the thesis, 96px beside 227px on tesis4).
+const takenUp = remarginedSettled && Math.abs(remargined.drawnBottom.max - remargined.marginBottom) <= 1 &&
+  Math.abs(remargined.drawnBottom.min - remargined.marginBottom) <= 1
 check('changing the bottom margin repaginates', remargined.bad === 0 && remargined.marginBottom > baseline.marginBottom && takenUp,
   `bottom margin ${baseline.marginBottom}px -> ${remargined.marginBottom}px, sheets drawn with ${remargined.drawnBottom.min}-${remargined.drawnBottom.max}px, ${remargined.bad} lines in the band, ${remargined.spacers} spacers, the layout ${remarginedSettled ? 'stood still' : 'did not settle'}`)
 for (const o of remargined.offenders || []) {
