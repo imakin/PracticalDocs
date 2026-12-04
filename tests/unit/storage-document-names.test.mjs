@@ -191,11 +191,13 @@ const withServer = (name, body) =>
           status: answer.status,
           body: answer.body,
           decoy: answer.body.includes(DECOY),
+          // Where the server keeps its files, which no answer has any reason to name.
+          path: answer.body.includes(root),
           calls,
           changes: changesBetween(before, await tree(root)),
         }
       }
-      await body({ port, root, dataDir, attempt, save })
+      await body({ port, root, dataDir, attempt, save, serverLog: () => stderr })
     } finally {
       if (started && started.exitCode === null) {
         const exited = new Promise((resolve) => started.on('exit', resolve))
@@ -214,12 +216,13 @@ const assertAllRefused = async (attempt, requests) => {
   for (const request of requests) {
     const done = await attempt(request)
     const { status, decoy, calls, changes } = done
-    if (status === 400 && !decoy && !calls.length && !changes.length) continue
+    if (status === 400 && !decoy && !done.path && !calls.length && !changes.length) continue
     const more = calls.length > 6 ? `, and ${calls.length - 6} more` : ''
     const sentBody = request.body ? ` ${request.body}` : ''
     const sent = `${request.method ?? 'GET'} ${request.target}${sentBody}`
     wrong.push(
       `${sent}: ${status}${decoy ? ', the answer holds a decoy' : ''}` +
+        `${done.path ? ', the answer names the server\'s folder' : ''}` +
         `${calls.length ? `; file system: ${calls.slice(0, 6).join(', ')}${more}` : ''}` +
         `${changes.length ? `; disk: ${changes.join(', ')}` : ''}`,
     )
@@ -419,4 +422,91 @@ withFolders('the list and the recovery pass over a folder no request could open'
   await recoverDocuments(dataDir)
   const kept = await fs.readFile(path.join(dataDir, '...', 'document.html'), 'utf8')
   assert.equal(kept, '<p>by hand</p>')
+})
+
+// A name the disk cannot hold, a body of the wrong shape, the name of a file: each refused with 400
+// and saying why, where they used to fail part way with a 500. The longest name a file system takes
+// for one file or folder is 255 bytes; the names here are plain ASCII.
+const LONG = 'a'.repeat(256)
+
+withServer('a name longer than 255 characters is refused with 400, on every route', async ({ attempt }) => {
+  await assertAllRefused(attempt, [
+    saveOf({ filename: LONG }),
+    saveOf({ id: LONG }),
+    saveOf({ title: LONG }),
+    { target: `${LOAD}?id=${LONG}` },
+    { target: `${LOAD}?filename=${LONG}` },
+    { target: `/api/documents/${LONG}` },
+    { method: 'DELETE', target: `/api/documents/${LONG}` },
+    { target: `/api/documents/${LONG}/assets/decoy.png` },
+    { target: `/api/documents/kept/assets/${'p'.repeat(252)}.png` },
+    saveOf({ filename: 'bab-dua', assets: [{ name: `${'q'.repeat(252)}.png`, data: 'eA==' }] }),
+  ])
+})
+
+withServer('a save whose body is not a JSON object, or whose names are not text, is refused with 400', async ({ attempt }) => {
+  const raw = (body) => ({ method: 'POST', target: SAVE, body })
+  const picture = (fields) => saveOf({ filename: 'bab-dua', assets: [fields] })
+  await assertAllRefused(attempt, [
+    raw('{not json'),
+    raw('null'),
+    raw('[1]'),
+    raw('"bab-dua"'),
+    raw('12'),
+    saveOf({ filename: { a: 1 } }),
+    saveOf({ filename: 12 }),
+    saveOf({ filename: ['bab-dua'] }),
+    saveOf({ id: { a: 1 } }),
+    saveOf({ filename: 'bab-dua', title: { a: 1 } }),
+    saveOf({ filename: 'bab-dua', title: 5 }),
+    saveOf({ filename: 'bab-dua', html: { a: 1 } }),
+    saveOf({ filename: 'bab-dua', assets: 'p.png' }),
+    saveOf({ filename: 'bab-dua', assets: { name: 'p.png' } }),
+    saveOf({ filename: 'bab-dua', assets: [null] }),
+    saveOf({ filename: 'bab-dua', assets: ['p.png'] }),
+    picture({ name: { a: 1 }, data: 'eA==' }),
+    picture({ data: 'eA==' }),
+    picture({ name: 'p.png', data: { a: 1 } }),
+    picture({ name: 'p.png', type: 5, data: 'eA==' }),
+  ])
+})
+
+withServer('a save under the name of a file in data/ is refused with 400, and the file left alone', async ({ attempt }) => {
+  // data/document.html is a file, not a document's folder: a save of that name used to fail part
+  // way with a 500 that named the folder the server keeps its documents in.
+  const done = await attempt(saveOf({ filename: 'document.html' }))
+  assert.equal(done.status, 400, done.body)
+  assert.match(JSON.parse(done.body).message, /is a file in the data folder/)
+  assert.equal(done.path, false, done.body)
+  assert.deepEqual(done.changes, [])
+})
+
+withServer('a picture named with 255 characters is saved, and served', async ({ attempt, dataDir }) => {
+  // The file a save writes first, beside the picture, used to take the picture's whole name and 46
+  // characters more, which no file system takes in one name past a picture named with 209.
+  const name = `${'q'.repeat(251)}.png`
+  const data = PICTURE.toString('base64')
+  const assets = [{ name, type: 'image/png', data }]
+  const saved = await attempt(saveOf({ filename: 'bab-dua', assets }))
+  assert.equal(saved.status, 200, saved.body)
+  assert.deepEqual(await fs.readFile(path.join(dataDir, 'bab-dua', 'assets', name)), PICTURE)
+  const served = await attempt({ target: `/api/documents/bab-dua/assets/${name}` })
+  assert.equal(served.status, 200, served.body)
+  assert.equal(served.body, PICTURE.toString('utf8'))
+})
+
+withServer('a failure inside the server answers with its code and names no path', async ({ attempt, dataDir, serverLog }) => {
+  // A document folder made by hand with a file where its assets folder goes: the save cannot make
+  // the folder, which is the server's failure, not the request's.
+  await fs.mkdir(path.join(dataDir, 'by-hand'))
+  await fs.writeFile(path.join(dataDir, 'by-hand', 'assets'), 'a file where the folder goes')
+  const done = await attempt(saveOf({ filename: 'by-hand' }))
+  const answer = JSON.parse(done.body)
+  assert.equal(done.status, 500, done.body)
+  assert.equal(done.path, false, `the answer names the server's folder: ${done.body}`)
+  assert.ok(!answer.message.includes(path.sep), done.body)
+  assert.match(answer.code, /^E[A-Z]+$/, done.body)
+  assert.ok(answer.message.includes(answer.code), done.body)
+  // The detail is in the server's own log, where whoever runs it can read it.
+  assert.ok(serverLog().includes(path.join(dataDir, 'by-hand', 'assets')), serverLog())
 })

@@ -4,10 +4,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   listDocuments,
+  MAX_NAME,
   readDocumentAsset,
   readDocumentFolder,
   recoverDocuments,
   removeDocument,
+  safeAssetName,
   writeDocument,
 } from './documents.js'
 
@@ -76,29 +78,82 @@ const ONLY_DOTS = /^\.+$/
 const SEPARATOR_OR_NUL = /[/\\\0]/
 
 /**
- * The folder in data/ a request names, or null for a name that is refused. A document is a
- * folder directly inside data/, so its name may not be empty, nor dots alone, nor hold a path
- * separator or a NUL: ".." used to be let through, and a save or a load of it reached the folder
- * above data/. Checked as sent, and again once cleaned, because the cleaning turns other
- * characters into underscores and then drops those at either end, so that "..~" came out as
- * "..". A name that cleans to nothing is refused too, where it used to stand for the document
- * "file-identifier".
+ * The folder in data/ a request names, as `{ name }`, or why the name is refused, as `{ problem }`.
+ * A document is a folder directly inside data/, so its name may not be empty, nor dots alone, nor
+ * hold a path separator or a NUL: ".." used to be let through, and a save or a load of it reached
+ * the folder above data/. Checked as sent, and again once cleaned, because the cleaning turns other
+ * characters into underscores and then drops those at either end, so that "..~" came out as "..".
+ * A name that cleans to nothing is refused too, where it used to stand for the document
+ * "file-identifier". And the folder's name may not be longer than a file system takes for one name:
+ * a save of a name of 256 characters failed part way, with a 500.
  */
-function documentName(input) {
-  let str = String(input ?? '').trim()
+function checkDocumentName(input) {
+  if (input === null) return { problem: 'its URL encoding is not valid' }
+  if (typeof input !== 'string') return { problem: 'a name must be text' }
+  let str = input.trim()
   if (str === '测试文档') str = 'file-identifier'
-  if (!str || ONLY_DOTS.test(str) || SEPARATOR_OR_NUL.test(str)) return null
+  if (!str) return { problem: 'a name may not be empty' }
+  if (ONLY_DOTS.test(str)) return { problem: 'a name may not be dots alone' }
+  if (SEPARATOR_OR_NUL.test(str)) {
+    return { problem: 'a name may not hold a path separator or a NUL' }
+  }
   const cleaned = str
     .replaceAll(/[^a-zA-Z0-9_\-\.]/g, '_')
     .replaceAll(/_+/g, '_')
     .replaceAll(/^_+|_+$/g, '')
-  return cleaned && !ONLY_DOTS.test(cleaned) ? cleaned : null
+  if (!cleaned || ONLY_DOTS.test(cleaned)) {
+    return { problem: 'a name needs a letter, a digit, "_" or "-"' }
+  }
+  if (cleaned.length > MAX_NAME) {
+    return { problem: `a name may not be longer than ${MAX_NAME} characters` }
+  }
+  return { name: cleaned }
 }
 
 // A picture's name in the route that serves it: a file name in the document's assets folder, by the
-// same rule.
-const isPictureName = (name) =>
-  Boolean(name) && !ONLY_DOTS.test(name) && !SEPARATOR_OR_NUL.test(name)
+// same rule, and no longer than a file system takes once it is cleaned as a save cleans it.
+function checkPictureName(input) {
+  if (input === null) return { problem: 'its URL encoding is not valid' }
+  if (!input) return { problem: 'a name may not be empty' }
+  if (ONLY_DOTS.test(input)) return { problem: 'a name may not be dots alone' }
+  if (SEPARATOR_OR_NUL.test(input)) {
+    return { problem: 'a name may not hold a path separator or a NUL' }
+  }
+  if (safeAssetName(input).length > MAX_NAME) {
+    return { problem: `a name may not be longer than ${MAX_NAME} characters` }
+  }
+  return { name: input }
+}
+
+/**
+ * Why a save's body is refused, or null. Checked before anything is written: the body is a JSON
+ * object, its names and its HTML are text, and its pictures are objects with a name and data in
+ * text, the name no longer than a file system takes. A body of any other shape used to fail part
+ * way through the save, with a 500, or be saved under a name nobody gave it: an array was saved as
+ * the document "file-identifier", and a file name that was an object as "object_Object".
+ */
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const given = (value) => value !== undefined && value !== null
+function saveBodyProblem(body) {
+  if (!isObject(body)) return 'the body is not a JSON object'
+  for (const field of ['filename', 'id', 'title', 'html']) {
+    if (given(body[field]) && typeof body[field] !== 'string') return `"${field}" is not text`
+  }
+  if (given(body.assets) && !Array.isArray(body.assets)) return '"assets" is not a list'
+  for (const asset of body.assets ?? []) {
+    if (!isObject(asset)) return 'a picture in "assets" is not an object'
+    for (const field of ['name', 'type', 'data', 'sha256']) {
+      const required = field === 'name'
+      if ((required || given(asset[field])) && typeof asset[field] !== 'string') {
+        return `a picture's "${field}" is not text`
+      }
+    }
+    if (safeAssetName(asset.name).length > MAX_NAME) {
+      return `a picture's name may not be longer than ${MAX_NAME} characters`
+    }
+  }
+  return null
+}
 
 // A path segment as the editor encodes it (encodeURIComponent), or null for invalid encoding.
 const decodeSegment = (segment) => {
@@ -117,9 +172,12 @@ const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i
 const hasDotSegment = (target) =>
   String(target).split(/[?#]/, 1)[0].split(/[/\\]/).some((segment) => DOT_SEGMENT.test(segment))
 
-const REFUSED = 'a name may not be empty or dots alone, nor hold a path separator or a NUL'
-const refuseName = (res, name) =>
-  sendJson(res, 400, { success: false, message: `'${name ?? ''}' is refused: ${REFUSED}.` })
+// A request refused, saying why. A name is shown as sent, cut short, since it can be of any length.
+const refuse = (res, name, problem) => {
+  const text = String(name ?? '')
+  const shown = text.length > 80 ? `${text.slice(0, 80)}...` : text
+  sendJson(res, 400, { success: false, message: `'${shown}' is refused: ${problem}.` })
+}
 
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(res)
@@ -132,7 +190,7 @@ const server = http.createServer(async (req, res) => {
 
   // Before the URL parser resolves it, and before any file is touched.
   if (hasDotSegment(req.url)) {
-    refuseName(res, String(req.url).split(/[?#]/, 1)[0])
+    refuse(res, String(req.url).split(/[?#]/, 1)[0], 'a path may not hold a "." or ".." segment')
     return
   }
 
@@ -152,12 +210,24 @@ const server = http.createServer(async (req, res) => {
 
     // Save Document (one folder, named by filename/id)
     if (req.method === 'POST' && pathname === '/api/documents/save') {
-      const body = await parseRequestBody(req)
+      let body
+      try {
+        body = await parseRequestBody(req)
+      } catch {
+        const message = 'The save is refused: its body is not JSON.'
+        sendJson(res, 400, { success: false, message })
+        return
+      }
+      const problem = saveBodyProblem(body)
+      if (problem) {
+        sendJson(res, 400, { success: false, message: `The save is refused: ${problem}.` })
+        return
+      }
       const rawTitle = (body.title && body.title.trim() && body.title.trim() !== '测试文档') ? body.title.trim() : 'file-identifier'
       const requested = body.filename || body.id || rawTitle
-      const filename = documentName(requested)
-      if (!filename) {
-        refuseName(res, requested)
+      const { name: filename, problem: nameProblem } = checkDocumentName(requested)
+      if (nameProblem) {
+        refuse(res, requested, nameProblem)
         return
       }
       const title = (rawTitle === 'file-identifier' && filename !== 'file-identifier') ? filename : rawTitle
@@ -208,12 +278,17 @@ const server = http.createServer(async (req, res) => {
     // Serve one file out of a document's assets folder.
     if (req.method === 'GET' && /^\/api\/documents\/[^/]+\/assets\/[^/]+$/.test(pathname)) {
       const [, , , rawName, , rawAsset] = pathname.split('/')
-      const name = documentName(decodeSegment(rawName))
-      const assetName = decodeSegment(rawAsset)
-      if (!name || !isPictureName(assetName)) {
-        refuseName(res, name ? assetName : decodeSegment(rawName))
+      const folder = checkDocumentName(decodeSegment(rawName))
+      const picture = checkPictureName(decodeSegment(rawAsset))
+      if (folder.problem || picture.problem) {
+        const [sent, problem] = folder.problem
+          ? [decodeSegment(rawName) ?? rawName, folder.problem]
+          : [decodeSegment(rawAsset) ?? rawAsset, picture.problem]
+        refuse(res, sent, problem)
         return
       }
+      const { name } = folder
+      const assetName = picture.name
       const asset = await readDocumentAsset(DATA_DIR, name, assetName)
       if (!asset) {
         sendJson(res, 404, { success: false, message: `Asset '${assetName}' not found.` })
@@ -241,9 +316,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       const targetName = fromQuery || decodeSegment(fromPath)
-      const safeName = documentName(targetName)
-      if (!safeName) {
-        refuseName(res, targetName ?? fromPath)
+      const { name: safeName, problem } = checkDocumentName(targetName)
+      if (problem) {
+        refuse(res, targetName ?? fromPath, problem)
         return
       }
       try {
@@ -262,10 +337,10 @@ const server = http.createServer(async (req, res) => {
 
     // Delete Document
     if (req.method === 'DELETE' && pathname.startsWith('/api/documents/')) {
-      const requested = decodeSegment(pathname.replace('/api/documents/', ''))
-      const docId = documentName(requested)
-      if (!docId) {
-        refuseName(res, requested)
+      const sent = pathname.replace('/api/documents/', '')
+      const { name: docId, problem } = checkDocumentName(decodeSegment(sent))
+      if (problem) {
+        refuse(res, decodeSegment(sent) ?? sent, problem)
         return
       }
       const removed = await removeDocument(DATA_DIR, docId)
@@ -281,13 +356,22 @@ const server = http.createServer(async (req, res) => {
     // Default 404 Route
     sendJson(res, 404, { success: false, message: 'Endpoint not found' })
   } catch (error) {
-    // A name documents.js refused, its second guard: the request's fault, not the server's.
-    if (error?.code === 'EDOCUMENTNAME') {
+    // A name documents.js refused - its second guard, or the name of a file in the data folder: the
+    // request's fault, not the server's. The message names the document, never a path.
+    if (error?.code === 'EDOCUMENTNAME' || error?.code === 'EDOCUMENTFILE') {
       sendJson(res, 400, { success: false, message: error.message })
       return
     }
-    console.error('Server error:', error)
-    sendJson(res, 500, { success: false, message: error.message || 'Internal Server Error' })
+    // A file system error names the file, with the folder the server keeps its documents in, and
+    // a client has no use for where that is on this computer: the detail goes to the server's own
+    // log, and the answer gives the error's code alone.
+    console.error(`Server error on ${req.method} ${pathname}:`, error)
+    const code = typeof error?.code === 'string' ? error.code : 'EINTERNAL'
+    sendJson(res, 500, {
+      success: false,
+      code,
+      message: `The storage server could not complete the request (${code}).`,
+    })
   }
 })
 

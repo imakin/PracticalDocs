@@ -58,9 +58,20 @@ const oneAtATime = (key, work) => {
 
 // A file being written, beside the one it will replace. Leftovers - a save stopped before its journal
 // was whole - are removed by the next save and when the server starts, and left out of the checksums.
+// Its name keeps only the start of the file's: the journal names the file it becomes, and the
+// whole name with ".writing-" and an id came to 46 characters more than the file's, past what a
+// file system takes in one name for a picture named with 210.
 const WRITING = /^\..+\.writing-[0-9a-f-]+$/
 const temporaryFor = (file) =>
-  path.join(path.dirname(file), `.${path.basename(file)}.writing-${crypto.randomUUID()}`)
+  path.join(
+    path.dirname(file),
+    `.${path.basename(file).slice(0, 100)}.writing-${crypto.randomUUID()}`,
+  )
+
+// The longest name a file system takes for one file or folder: 255 bytes on ext4, xfs, btrfs
+// and APFS, 255 characters on NTFS. Every name this server writes is in plain ASCII, one byte a
+// character.
+export const MAX_NAME = 255
 
 // What a save is about to change in its folder, written before it changes anything. See writeDocument.
 const JOURNAL = '.save-journal'
@@ -193,6 +204,7 @@ const readJson = async (file, fallback = null) => {
  */
 export const isDocumentName = (dataDir, name) => {
   if (typeof name !== 'string' || !name || name.includes('\0') || /^\.+$/.test(name)) return false
+  if (Buffer.byteLength(name) > MAX_NAME) return false
   const base = path.resolve(dataDir)
   return path.dirname(path.resolve(base, name)) === base
 }
@@ -285,6 +297,14 @@ const checksumsFor = async (dir, replaced, dropped) => {
  */
 export const writeDocument = (dataDir, name, payload, assets = []) =>
   inDocumentFolder(dataDir, name, async (dir) => {
+    // A file of that name in the data folder, put there by hand, is not a document's folder, and a
+    // save cannot make it one: refused before anything is written.
+    const found = await fs.stat(dir).catch(() => null)
+    if (found && !found.isDirectory()) {
+      throw Object.assign(new Error(`'${name}' is a file in the data folder, not a document.`), {
+        code: 'EDOCUMENTFILE',
+      })
+    }
     const assetsDir = path.join(dir, ASSETS_DIR)
     await fs.mkdir(assetsDir, { recursive: true })
     await finishJournal(dir)
