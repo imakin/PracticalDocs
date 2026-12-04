@@ -440,7 +440,8 @@ export const InlineImage = BaseImage.extend({
     return {
       ...this.parent?.(),
       inline: { default: true },
-      equalProportion: { default: false },
+      // Keep proportion is on, as for a block picture, so the resize dots keep the picture's shape
+      // unless the writer turns it off. A picture saved with it off is read back with it off.
       width: { default: 150 },
       height: { default: 80 },
     }

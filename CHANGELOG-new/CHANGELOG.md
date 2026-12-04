@@ -1,3 +1,12 @@
+### An Inline Picture's Resize Dots Keep Its Shape And Reach Its Line
+
+- `Found By The Test Track`: an inline picture showed no resize dots. 01 brings them back with its bubble; three faults were left behind them.
+  - Keep proportion was off for every new inline picture, so a corner dragged by hand changed its shape.
+  - The picture could not grow past its own width and a little: its limit was taken from its own view, which is only as wide as the picture.
+  - After one resize its dots were gone, and a click on it did not bring them back.
+- `Now`: an inline picture resizes as a block picture does. Keep proportion is on for a new one, so its corner keeps its shape. It can be dragged as wide as the line it stands in, and stops there, as a block picture stops at its column. A click on it after a resize shows its dots again. A picture saved with keep proportion off is read back with it off.
+- `Where`: `src/extensions/image/index.js`, `src/extensions/image/node-view.vue`.
+
 ### An Inline Picture Has Its Bubble, And Crop Image Works On It
 
 - `Found By The Test Track`: a click on an inline picture, the kind Insert > Image > Inline Image puts in a sentence, threw "Cannot read properties of undefined (reading 'startsWith')" and showed no picture bubble, only the text one. The bubble decided whether to offer To File by reading the block picture's attributes, which an inline picture does not have. With no bubble there was no Crop Image, and Crop Image was refused for an inline picture in five places besides.

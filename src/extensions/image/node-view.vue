@@ -603,6 +603,15 @@ const handleImageCropTransaction = async ({ transaction }) => {
 
 const getContainerMaxWidth = () => {
   const hostEl = getHostElement()
+  // A block picture's view is as wide as its column. An inline picture's view is only as wide as the
+  // picture, so it would never stop growing: its limit is the line it stands in, less its own padding.
+  if (attrs.inline && hostEl?.parentElement) {
+    const style = window.getComputedStyle(hostEl)
+    const padding =
+      (Number.parseFloat(style.paddingLeft) || 0) +
+      (Number.parseFloat(style.paddingRight) || 0)
+    return Math.max(14, (hostEl.parentElement.clientWidth || 0) - padding)
+  }
   return Math.max(
     14,
     hostEl?.clientWidth || hostEl?.getBoundingClientRect().width || 0,
@@ -1058,13 +1067,31 @@ const isDragerHandleTarget = (target) =>
   target instanceof HTMLElement &&
   !!target.closest('.es-drager-dot, .es-drager-rotate')
 
+/**
+ * The resize dots are the drager's, shown while it holds itself selected. It drops that on the first
+ * click anywhere on the page outside it, and here takes it back only when `selected` changes: the
+ * press on the picture is stopped below before it reaches the drager's own handler. After a
+ * resize of an inline picture `selected` stayed true while the drager had dropped it, so the dots
+ * were gone and a click on the picture, which sets `selected` to what it already was, never brought
+ * them back. A block picture lost its `selected` with them and got them back on the next click. So a
+ * click on a picture whose drager has let go turns `selected` off and on again.
+ */
+const reselectDrager = async (frame) => {
+  const drager = frame?.querySelector?.('.es-drager')
+  if (selected && drager && !drager.classList.contains('selected')) {
+    selected = false
+    await nextTick()
+  }
+  selected = true
+}
+
 const onDragPointerDown = (event) => {
   if (isDragerHandleTarget(event.target)) {
     return
   }
   ensureInitialImageAttrsOnInteraction()
   setImageNodeSelection()
-  selected = true
+  void reselectDrager(event.currentTarget)
   event.stopPropagation()
   // The picture is selected above, and the browser must not then put a caret beside it. When the
   // picture was already selected - as Ctrl+Z leaves a picture it brings back - selecting it again
