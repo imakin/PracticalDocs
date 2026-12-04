@@ -1,3 +1,10 @@
+### A Save That Names No Document Is Refused
+
+- `Found By The Test Track`: a save sent to the storage server with an empty body, or with no file name, id or title, was taken for the document "file-identifier" and written over it - an empty body left it an empty document.
+- `Changed`: such a save is refused with 400, saying the body is not JSON or that it names no document, before anything is written. A save still takes its name from the file name, else the id, else the title. `storage-server/server.js`.
+- `What The Writer Sees`: nothing. The editor always sends a name; when the title is empty it sends "file-identifier" itself.
+- `Test script`: `tests/unit/storage-document-names.test.mjs` sends eight saves that name no document, the empty body among them: each refused with 400, nothing on the disk changed, "file-identifier" as it was. A save named by its title alone still saves. Before the fix all eight were saved over "file-identifier".
+
 ### A Cropped Picture Saves, And Reset All Works After It Is Opened Again
 
 - `Found While Checking Inline Pictures`: a picture cropped with Crop Image could not be saved, a block picture as well as an inline one. Save answered "1 media file(s) could not be prepared for saving. Re-insert them and try again." and saved nothing. A picture keeps a snapshot of itself for Reset All, and after a crop the snapshot still named the picture it was cut from, by an address the save neither folded nor carried; the save refused the document because of it. And the snapshot was never written into the saved document, so once a document was opened again Reset All had nothing to go back to.

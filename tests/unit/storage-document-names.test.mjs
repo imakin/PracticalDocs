@@ -471,6 +471,35 @@ withServer('a save whose body is not a JSON object, or whose names are not text,
   ])
 })
 
+withServer('a save that names no document is refused with 400, and "file-identifier" left alone', async ({ attempt }) => {
+  // A save with no name used to be taken for the document "file-identifier", which withServer has
+  // saved: an empty body, or a body whose names were all left out, wrote over it. The editor always
+  // sends a name (src/utils/save-to-server.js).
+  const raw = (body) => ({ method: 'POST', target: SAVE, body })
+  await assertAllRefused(attempt, [
+    // Content-Length 0, with and without a Content-Type.
+    raw(''),
+    raw(undefined),
+    raw('{}'),
+    saveOf({}),
+    saveOf({ filename: null }),
+    saveOf({ filename: null, id: null, title: null }),
+    saveOf({ filename: '', id: '', title: '' }),
+    saveOf({ title: '   ' }),
+  ])
+  const message = async (request) => JSON.parse((await attempt(request)).body).message
+  assert.match(await message(raw('')), /its body is not JSON/)
+  assert.match(await message(saveOf({ filename: null })), /names no document/)
+
+  // One name of the three is enough, as before: the file name, else the id, else the title.
+  const byTitle = await attempt(saveOf({ title: 'Bab Tiga' }))
+  assert.equal(byTitle.status, 200, byTitle.body)
+  assert.equal(JSON.parse(byTitle.body).filename, 'Bab_Tiga')
+  const byId = await attempt(saveOf({ filename: '', id: 'bab-empat' }))
+  assert.equal(byId.status, 200, byId.body)
+  assert.equal(JSON.parse(byId.body).filename, 'bab-empat')
+})
+
 withServer('a save under the name of a file in data/ is refused with 400, and the file left alone', async ({ attempt }) => {
   // data/document.html is a file, not a document's folder: a save of that name used to fail part
   // way with a 500 that named the folder the server keeps its documents in.

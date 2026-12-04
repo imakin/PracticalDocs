@@ -44,8 +44,10 @@ function parseRequestBody(req) {
       body += chunk
     })
     req.on('end', () => {
+      // An empty body is not JSON. It used to be read as {}, a save that named no document, which
+      // was then written over the document "file-identifier".
       try {
-        resolve(body ? JSON.parse(body) : {})
+        resolve(JSON.parse(body))
       } catch (err) {
         reject(err)
       }
@@ -127,10 +129,11 @@ function checkPictureName(input) {
 
 /**
  * Why a save's body is refused, or null. Checked before anything is written: the body is a JSON
- * object, its names and its HTML are text, and its pictures are objects with a name and data in
- * text, the name no longer than a file system takes. A body of any other shape used to fail part
- * way through the save, with a 500, or be saved under a name nobody gave it: an array was saved as
- * the document "file-identifier", and a file name that was an object as "object_Object".
+ * object, its names and its HTML are text, it names a document, and its pictures are objects with
+ * a name and data in text, the name no longer than a file system takes. A body of any other shape
+ * used to fail part way through the save, with a 500, or be saved under a name nobody gave it: an
+ * array was saved as the document "file-identifier", and a file name that was an object as
+ * "object_Object".
  */
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const given = (value) => value !== undefined && value !== null
@@ -138,6 +141,11 @@ function saveBodyProblem(body) {
   if (!isObject(body)) return 'the body is not a JSON object'
   for (const field of ['filename', 'id', 'title', 'html']) {
     if (given(body[field]) && typeof body[field] !== 'string') return `"${field}" is not text`
+  }
+  // The name is the file name, else the id, else the title. A save that gave none of them was
+  // written over the document "file-identifier". The editor always sends one.
+  if (!(body.filename || body.id || body.title)) {
+    return 'it names no document in "filename", "id" or "title"'
   }
   if (given(body.assets) && !Array.isArray(body.assets)) return '"assets" is not a list'
   for (const asset of body.assets ?? []) {
@@ -224,7 +232,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const rawTitle = (body.title && body.title.trim() && body.title.trim() !== '测试文档') ? body.title.trim() : 'file-identifier'
-      const requested = body.filename || body.id || rawTitle
+      const requested = body.filename || body.id || body.title
       const { name: filename, problem: nameProblem } = checkDocumentName(requested)
       if (nameProblem) {
         refuse(res, requested, nameProblem)
