@@ -220,7 +220,6 @@ const isAltEmpty = $computed(
 )
 const canCropImage = $computed(
   () =>
-    !attrs.inline &&
     attrs.type?.startsWith?.('image') &&
     !!attrs.src &&
     !isLockedNode &&
@@ -572,7 +571,7 @@ const isCurrentImageNodeSelected = () => {
   const selection = editor.value?.state?.selection
   return !!(
     typeof pos === 'number' &&
-    selection?.node?.type?.name === 'image' &&
+    selection?.node?.type?.name === props.node.type.name &&
     selection.from === pos
   )
 }

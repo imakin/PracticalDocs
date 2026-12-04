@@ -22,7 +22,7 @@
     <menus-bubble-image-proportion />
     <menus-bubble-image-draggable />
     <menus-bubble-image-title v-if="is('image')" />
-    <menus-bubble-image-crop v-if="is('image')" />
+    <menus-bubble-image-crop />
     <div class="pdoc-bubble-menu-divider"></div>
     <menus-bubble-image-flip />
     <menus-bubble-image-rotate />
@@ -40,11 +40,17 @@
     <menus-bubble-node-duplicate
       v-if="is('image') && attrs('image').draggable"
     />
+    <!--
+      To File puts a file block where the picture was, so it is offered for a block picture only: in
+      place of an inline picture it would split the sentence. It read the block picture's attributes
+      for both kinds, and an inline picture has none, so a click on one threw here and left it with no
+      bubble at all.
+    -->
     <menus-bubble-node-tofile
       v-if="
-        attrs('image').type.startsWith('image') &&
-        attrs('image').previewType !== null &&
-        attrs('inlineImage').previewType !== null
+        is('image') &&
+        attrs('image').type?.startsWith('image') &&
+        attrs('image').previewType !== null
       "
     />
     <menus-bubble-image-convert />

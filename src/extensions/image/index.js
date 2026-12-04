@@ -410,7 +410,11 @@ export const BlockImage = BaseImage.extend({
       toggleImageCrop:
         () =>
         ({ state, tr, dispatch }) => {
-          const pos = getSelectedImagePosition(state.selection, this.name)
+          // Either kind of picture: an inline one is cropped as a block one is.
+          const pos = getSelectedImagePosition(
+            state.selection,
+            IMAGE_NODE_NAMES,
+          )
           if (typeof pos !== 'number') {
             return false
           }

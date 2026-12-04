@@ -13,17 +13,22 @@ import { getSelectionNode } from '@/utils/selection'
 
 const editor = inject('editor')
 
+// A block picture and a picture inside a sentence crop alike.
+const IMAGE_NODE_NAMES = ['image', 'inlineImage']
+
 const image = computed(() => {
   if (!editor.value) {
     return null
   }
   const node = getSelectionNode(editor.value)
-  return node?.type?.name === 'image' ? node : null
+  return IMAGE_NODE_NAMES.includes(node?.type?.name) ? node : null
 })
 
 const selectedPos = computed(() => {
   const selection = editor.value?.state?.selection
-  return selection?.node?.type?.name === 'image' ? selection.from : null
+  return IMAGE_NODE_NAMES.includes(selection?.node?.type?.name)
+    ? selection.from
+    : null
 })
 
 const isCropping = computed(

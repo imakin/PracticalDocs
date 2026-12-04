@@ -1,6 +1,6 @@
 <template>
   <menus-button
-    v-if="editor?.getAttributes('image')?.draggable"
+    v-if="isDraggable"
     ico="image-reset"
     :text="t('bubbleMenu.image.reset')"
     @menu-click="resetPosition"
@@ -11,6 +11,11 @@
 import { getSelectionNode } from '@/utils/selection'
 
 const editor = inject('editor')
+
+const isDraggable = computed(() => {
+  const image = editor.value ? getSelectionNode(editor.value) : null
+  return !!image?.attrs?.draggable
+})
 
 const resetPosition = () => {
   const image = editor.value ? getSelectionNode(editor.value) : null

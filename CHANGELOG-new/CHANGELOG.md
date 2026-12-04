@@ -1,3 +1,9 @@
+### An Inline Picture Has Its Bubble, And Crop Image Works On It
+
+- `Found By The Test Track`: a click on an inline picture, the kind Insert > Image > Inline Image puts in a sentence, threw "Cannot read properties of undefined (reading 'startsWith')" and showed no picture bubble, only the text one. The bubble decided whether to offer To File by reading the block picture's attributes, which an inline picture does not have. With no bubble there was no Crop Image, and Crop Image was refused for an inline picture in five places besides.
+- `Now`: a click on an inline picture brings its bubble, and Crop Image works on it as on a block picture: the box is drawn on the picture, Apply Crop makes the picture the boxed part, and it stays in its sentence. Image Floating shows whether this picture floats, and Reset Position appears when it does, for either kind; both used to read the block picture's attributes. To File is offered for a block picture only, since in place of an inline one it would split the sentence.
+- `Where`: `src/components/menus/bubble/menus.vue`, `src/components/menus/bubble/image/crop.vue`, `src/components/menus/bubble/image/draggable.vue`, `src/components/menus/bubble/image/reset.vue`, `src/extensions/image/index.js`, `src/extensions/image/node-view.vue`.
+
 ### The Margin Check Looks At Every Sheet
 
 - `Found By perf-layout`, with the margin guide fix: `pagination-geometry`'s check that changing the bottom margin repaginates compared only the largest bottom margin drawn on any sheet. That passed while every sheet that existed before the change kept its old guide line, since the sheets the change added had the new one. The check now compares the smallest drawn margin as well, so every sheet must be drawn with the new margin. Its comment no longer takes those stale guides for sections' own margins. `tests/e2e/pagination-geometry.cdp.mjs`.
