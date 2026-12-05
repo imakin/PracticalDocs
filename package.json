@@ -174,7 +174,9 @@
     "test:e2e:margin-guides": "node tests/e2e/margin-guides.cdp.mjs",
     "test:e2e:save-refusal-message": "node tests/e2e/save-refusal-message.cdp.mjs",
     "test:e2e:picture-bubble-keeps-selection": "node tests/e2e/picture-bubble-keeps-selection.cdp.mjs",
-    "test:e2e:picture-bubble-placement": "node tests/e2e/picture-bubble-placement.cdp.mjs"
+    "test:e2e:picture-bubble-placement": "node tests/e2e/picture-bubble-placement.cdp.mjs",
+    "test:unit:import": "node --test tests/unit/import-text.test.mjs tests/unit/import-layout.test.mjs tests/unit/import-report.test.mjs tests/unit/import-cli.test.mjs tests/unit/import-features.test.mjs",
+    "test:e2e:import-documents": "node tests/e2e/import-documents.cdp.mjs"
   },
   "dependencies": {
     "@eslint/object-schema": "3.0.2",
@@ -236,7 +238,9 @@
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.4",
     "@vue-macros/reactivity-transform": "^3.1.2",
+    "@xmldom/xmldom": "0.9.12",
     "esbuild": "^0.28.1",
+    "fflate": "0.8.3",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
     "less": "^4.5.1",

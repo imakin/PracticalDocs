@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+ <office:meta><dc:title>Laporan Uji Impor</dc:title></office:meta>
+ <office:font-face-decls>
+  <style:font-face style:name="Liberation Serif" svg:font-family="'Liberation Serif'" style:font-family-generic="roman"/>
+  <style:font-face style:name="Liberation Sans" svg:font-family="'Liberation Sans'" style:font-family-generic="swiss"/>
+  <style:font-face style:name="Liberation Mono" svg:font-family="'Liberation Mono'" style:font-family-generic="modern" style:font-pitch="fixed"/>
+ </office:font-face-decls>
+ <office:styles>
+  <style:default-style style:family="paragraph"><style:text-properties style:font-name="Liberation Serif" fo:font-size="12pt" fo:language="id" fo:country="ID"/></style:default-style>
+  <style:style style:name="Standard" style:family="paragraph" style:class="text"/>
+  <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph" style:parent-style-name="Standard" style:class="text"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.25cm" fo:line-height="115%"/></style:style>
+  <style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Text_20_body" style:class="text"><style:paragraph-properties fo:margin-top="0.42cm" fo:margin-bottom="0.21cm" fo:keep-with-next="always"/><style:text-properties style:font-name="Liberation Sans" fo:font-size="14pt"/></style:style>
+  <style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="1" style:class="text"><style:text-properties fo:font-size="20pt" fo:font-weight="bold"/></style:style>
+  <style:style style:name="Heading_20_2" style:display-name="Heading 2" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="2" style:class="text"><style:text-properties fo:font-size="16pt" fo:font-weight="bold"/></style:style>
+  <style:style style:name="Heading_20_3" style:display-name="Heading 3" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="3" style:class="text"><style:text-properties fo:font-size="13pt" fo:font-weight="bold" fo:font-style="italic"/></style:style>
+  <style:style style:name="Kutipan_20_Saya" style:display-name="Kutipan Saya" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:margin-left="1.5cm" fo:margin-right="1.5cm"/><style:text-properties fo:font-style="italic" fo:color="#555555"/></style:style>
+  <style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-top="0.21cm" fo:margin-bottom="0.21cm"/><style:text-properties fo:font-size="10pt" fo:font-style="italic"/></style:style>
+  <style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:text-properties fo:font-size="10pt"/></style:style>
+  <style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"/>
+  <style:style style:name="Table_20_Heading" style:display-name="Table Heading" style:family="paragraph" style:parent-style-name="Table_20_Contents" style:class="extra"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:style>
+ </office:styles>
+ <office:automatic-styles>
+  <style:style style:name="Pc" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:text-align="center"/></style:style>
+  <style:style style:name="Pr" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:text-align="end"/></style:style>
+  <style:style style:name="Pj" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:text-align="justify"/></style:style>
+  <style:style style:name="Pbreak" style:family="paragraph" style:parent-style-name="Text_20_body"><style:paragraph-properties fo:break-before="page"/></style:style>
+  <style:style style:name="Pland" style:family="paragraph" style:parent-style-name="Text_20_body" style:master-page-name="Lanskap"/>
+  <style:style style:name="Pfoot" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style>
+  <style:style style:name="Tb" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+  <style:style style:name="Ti" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
+  <style:style style:name="Tu" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style>
+  <style:style style:name="Ts" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="single"/></style:style>
+  <style:style style:name="Tsup" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style>
+  <style:style style:name="Tsub" style:family="text"><style:text-properties style:text-position="sub 58%"/></style:style>
+  <style:style style:name="Tred" style:family="text"><style:text-properties fo:color="#c00000"/></style:style>
+  <style:style style:name="Thl" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style>
+  <style:style style:name="Tbig" style:family="text"><style:text-properties fo:font-size="16pt"/></style:style>
+  <style:style style:name="Tmono" style:family="text"><style:text-properties style:font-name="Liberation Mono"/></style:style>
+  <style:style style:name="Tab1" style:family="table"><style:table-properties style:width="16cm" table:align="left"/></style:style>
+  <style:style style:name="Tab1.A" style:family="table-column"><style:table-column-properties style:column-width="4cm"/></style:style>
+  <style:style style:name="Tab1.B" style:family="table-column"><style:table-column-properties style:column-width="6cm"/></style:style>
+  <style:style style:name="Tab1.H" style:family="table-cell"><style:table-cell-properties fo:background-color="#d9e2f3" fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style>
+  <style:style style:name="Tab1.C" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style>
+  <style:style style:name="fr1" style:family="graphic"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>
+  <text:list-style style:name="Lb">
+   <text:list-level-style-bullet text:level="1" text:bullet-char="&#x2022;"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-bullet>
+   <text:list-level-style-bullet text:level="2" text:bullet-char="&#x25E6;"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.905cm" fo:text-indent="-0.635cm" fo:margin-left="1.905cm"/></style:list-level-properties></text:list-level-style-bullet>
+  </text:list-style>
+  <text:list-style style:name="Ln">
+   <text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-number>
+   <text:list-level-style-number text:level="2" style:num-suffix=")" style:num-format="a"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.905cm" fo:text-indent="-0.635cm" fo:margin-left="1.905cm"/></style:list-level-properties></text:list-level-style-number>
+  </text:list-style>
+  <style:page-layout style:name="PLletter"><style:page-layout-properties fo:page-width="21.59cm" fo:page-height="27.94cm" style:print-orientation="portrait" fo:margin-top="2cm" fo:margin-bottom="3cm" fo:margin-left="3.5cm" fo:margin-right="1.5cm"/><style:header-style><style:header-footer-properties fo:min-height="0.5cm" fo:margin-bottom="0.3cm"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="0.5cm" fo:margin-top="0.3cm"/></style:footer-style></style:page-layout>
+  <style:page-layout style:name="PLland"><style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm" style:print-orientation="landscape" fo:margin-top="1.5cm" fo:margin-bottom="1.5cm" fo:margin-left="2.5cm" fo:margin-right="2.5cm"/><style:footer-style><style:header-footer-properties fo:min-height="0.5cm" fo:margin-top="0.3cm"/></style:footer-style></style:page-layout>
+ </office:automatic-styles>
+ <office:master-styles>
+  <style:master-page style:name="Standard" style:page-layout-name="PLletter">
+   <style:header><text:p text:style-name="Standard">Kepala halaman: Laporan Uji</text:p></style:header>
+   <style:footer><text:p text:style-name="Pfoot"><text:page-number text:select-page="current">1</text:page-number></text:p></style:footer>
+  </style:master-page>
+  <style:master-page style:name="Lanskap" style:page-layout-name="PLland">
+   <style:footer><text:p text:style-name="Pfoot"><text:page-number text:select-page="current">3</text:page-number></text:p></style:footer>
+  </style:master-page>
+ </office:master-styles>
+ <office:body><office:text>
+  <text:h text:style-name="Heading_20_1" text:outline-level="1">Bab Satu Pendahuluan</text:h>
+  <text:p text:style-name="Text_20_body">Paragraf biasa dengan <text:span text:style-name="Tb">tebal</text:span>, <text:span text:style-name="Ti">miring</text:span>, <text:span text:style-name="Tu">garis bawah</text:span>, <text:span text:style-name="Ts">coret</text:span>, H<text:span text:style-name="Tsub">2</text:span>O, E = mc<text:span text:style-name="Tsup">2</text:span>, <text:span text:style-name="Tred">merah</text:span>, <text:span text:style-name="Thl">sorot</text:span>, <text:span text:style-name="Tbig">besar</text:span>, <text:span text:style-name="Tmono">monospasi</text:span> dan <text:a xlink:type="simple" xlink:href="https://example.org/uji">tautan contoh</text:a>.<office:annotation><dc:creator>Penguji</dc:creator><text:p>Komentar uji</text:p></office:annotation></text:p>
+  <text:p text:style-name="Pc">Rata tengah.</text:p>
+  <text:p text:style-name="Pr">Rata kanan.</text:p>
+  <text:p text:style-name="Pj">Rata kiri kanan: paragraf ini cukup panjang supaya baris pertamanya penuh dan rata di kedua sisi, sehingga perataan kiri kanan terlihat jelas di halaman.</text:p>
+  <text:p text:style-name="Text_20_body">Tanda khusus: a &lt; b &amp; c &gt; d, &lt;script&gt;alert(1)&lt;/script&gt;, &lt;b&gt;bukan tebal&lt;/b&gt;, naïve café ½.</text:p>
+  <text:p text:style-name="Kutipan_20_Saya">Kutipan dengan gaya sendiri.</text:p>
+  <text:h text:style-name="Heading_20_2" text:outline-level="2">Daftar</text:h>
+  <text:list text:style-name="Lb">
+   <text:list-item><text:p text:style-name="Text_20_body">Butir satu</text:p></text:list-item>
+   <text:list-item><text:p text:style-name="Text_20_body">Butir dua</text:p>
+    <text:list><text:list-item><text:p text:style-name="Text_20_body">Anak satu</text:p></text:list-item><text:list-item><text:p text:style-name="Text_20_body">Anak dua</text:p></text:list-item></text:list>
+   </text:list-item>
+   <text:list-item><text:p text:style-name="Text_20_body">Butir tiga</text:p></text:list-item>
+  </text:list>
+  <text:list text:style-name="Ln">
+   <text:list-item><text:p text:style-name="Text_20_body">Nomor satu</text:p></text:list-item>
+   <text:list-item><text:p text:style-name="Text_20_body">Nomor dua</text:p>
+    <text:list><text:list-item><text:p text:style-name="Text_20_body">Huruf a</text:p></text:list-item><text:list-item><text:p text:style-name="Text_20_body">Huruf b</text:p></text:list-item></text:list>
+   </text:list-item>
+   <text:list-item><text:p text:style-name="Text_20_body">Nomor tiga</text:p></text:list-item>
+  </text:list>
+  <text:p text:style-name="Text_20_body">Daftar yang mulai dari empat:</text:p>
+  <text:list text:style-name="Ln">
+   <text:list-item text:start-value="4"><text:p text:style-name="Text_20_body">Nomor empat</text:p></text:list-item>
+   <text:list-item><text:p text:style-name="Text_20_body">Nomor lima</text:p></text:list-item>
+  </text:list>
+  <text:h text:style-name="Heading_20_3" text:outline-level="3">Tabel dan gambar</text:h>
+  <table:table table:name="Tabel1" table:style-name="Tab1">
+   <table:table-column table:style-name="Tab1.A"/><table:table-column table:style-name="Tab1.B" table:number-columns-repeated="2"/>
+   <table:table-header-rows><table:table-row>
+    <table:table-cell table:style-name="Tab1.H" office:value-type="string"><text:p text:style-name="Table_20_Heading">Kolom A</text:p></table:table-cell>
+    <table:table-cell table:style-name="Tab1.H" office:value-type="string"><text:p text:style-name="Table_20_Heading">Kolom B</text:p></table:table-cell>
+    <table:table-cell table:style-name="Tab1.H" office:value-type="string"><text:p text:style-name="Table_20_Heading">Kolom C</text:p></table:table-cell>
+   </table:table-row></table:table-header-rows>
+   <table:table-row>
+    <table:table-cell table:style-name="Tab1.C" table:number-columns-spanned="2" office:value-type="string"><text:p text:style-name="Table_20_Contents">Gabung dua kolom</text:p></table:table-cell><table:covered-table-cell/>
+    <table:table-cell table:style-name="Tab1.C" office:value-type="string"><text:p text:style-name="Table_20_Contents">C2</text:p></table:table-cell>
+   </table:table-row>
+   <table:table-row>
+    <table:table-cell table:style-name="Tab1.C" table:number-rows-spanned="2" office:value-type="string"><text:p text:style-name="Table_20_Contents">Gabung dua baris</text:p></table:table-cell>
+    <table:table-cell table:style-name="Tab1.C" office:value-type="string"><text:p text:style-name="Table_20_Contents">B3</text:p></table:table-cell>
+    <table:table-cell table:style-name="Tab1.C" office:value-type="string"><text:p text:style-name="Table_20_Contents">C3</text:p></table:table-cell>
+   </table:table-row>
+   <table:table-row>
+    <table:covered-table-cell/>
+    <table:table-cell table:style-name="Tab1.C" office:value-type="string"><text:p text:style-name="Table_20_Contents">B4</text:p></table:table-cell>
+    <table:table-cell table:style-name="Tab1.C" office:value-type="string"><text:p text:style-name="Table_20_Contents">C4</text:p></table:table-cell>
+   </table:table-row>
+  </table:table>
+  <text:p text:style-name="Caption">Tabel 1: Contoh tabel</text:p>
+  <text:p text:style-name="Pc"><draw:frame draw:style-name="fr1" draw:name="Gambar1" text:anchor-type="as-char" svg:width="4cm" svg:height="2cm" draw:z-index="0"><draw:image><office:binary-data>iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAAA20lEQVR4nO3bQQnAQBAEwVWymiI7Ik7MqQiBpqAEDPR7Zp+XsPl9AZ8SOE7gOIHjBI4TOE7gOIHjBI4TOE7gOIHjBI4TOE7gOIHjBI4TOE7gOIHjBI4TOE7gOIHjBI4TOG7OLmECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkc55sUJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3CcwHECxwkcJ3DcBdKilSccOrYYAAAAAElFTkSuQmCC</office:binary-data></draw:image></draw:frame></text:p>
+  <text:p text:style-name="Caption">Gambar 1: Kotak biru</text:p>
+  <text:p text:style-name="Text_20_body">Gambar kecil di dalam baris <draw:frame draw:style-name="fr1" draw:name="Gambar2" text:anchor-type="as-char" svg:width="1cm" svg:height="1cm" draw:z-index="1"><draw:image><office:binary-data>iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAIAAAC3ytZVAAAA2UlEQVR4nO3aMQ3DAAADwYAonIItsCDp1C1VCOQ9nPQArJt9vD5vXR35gqlw4MCBAwcOHDhw4OjDgQMHDhw4cODAgaMPBw4cOHDgwIHjMY7vqX/9gqn6BVP1C6bqF0zVL5iqXzBVv2CqfsFU/YKp+gVT9Qum6hdM1S+Yql8wVb9gqn7BVP2CqfoFU/ULpuoXTNUvmKpfMFW/YKp+wVT9gqn6BVP1C6bqF0zVL5jKoeF+aMgXTIUDBw4cOHDgwIEDRx8OHDhw4MCBAwcOHH04cODAgQMHDhxP9QM9UCXSTb8csAAAAABJRU5ErkJggg==</office:binary-data></draw:image></draw:frame> di tengah kalimat.</text:p>
+  <text:p text:style-name="Text_20_body">Kalimat dengan catatan kaki<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Footnote">Isi catatan kaki pertama.</text:p></text:note-body></text:note> di akhirnya.</text:p>
+  <text:p text:style-name="Pbreak">Halaman dua sesudah pemisah halaman.</text:p>
+  <text:h text:style-name="Heading_20_1" text:outline-level="1">Bab Dua Lanjutan</text:h>
+  <text:p text:style-name="Text_20_body">Isi bab dua.</text:p>
+  <text:p text:style-name="Pland">Halaman lanskap.</text:p>
+  <text:p text:style-name="Text_20_body">Penutup di halaman lanskap.</text:p>
+ </office:text></office:body>
+</office:document>

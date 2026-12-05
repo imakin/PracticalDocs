@@ -1,3 +1,63 @@
+### Word And OpenDocument Files Import As Documents
+
+- `New`: `tools/import/cli.mjs` turns a .docx, .odt or .doc file into a document folder: `document.html`, `settings.json`, `checksums.txt` and `assets/`, as the editor's own save leaves one. It is a command for now; the File menu comes next.
+
+  ```bash
+  node tools/import/cli.mjs thesis.docx --data <storage data folder> [--title "..."] [--replace]
+  node tools/import/cli.mjs thesis.docx --server http://127.0.0.1:3001 [--title "..."] [--replace]
+  ```
+
+- `Name And Title`: the title is `--title`, or the document's own title, or the file's name. The folder's name is made from the title by the editor's own rule, `storedFilename` in `src/utils/save-to-server.js`, so the first Save of the opened document writes back to its own folder. `--name` gives the name and the title together; a name and a title that the editor would not pair are refused.
+- `How It Writes`: `--data` saves with `writeDocument` from `storage-server/documents.js`, so the folder, its checksums and its journal are the server's own work. `--server` sends the save to a running server, which puts it in line with every other save of that document. Exactly one of the two is required and neither has a default. A document of the same name is refused unless `--replace` is given, and `--replace` refuses to write through a symbolic link. A name that starts with a dot, or is dots alone, or is longer than the 255 bytes a folder name can be, is refused before anything is written or sent.
+- `Numbers The Editor Draws`: headings and captions are numbered by the editor's own profiles, set up to give the numbers the source shows: "BAB I", "1.1", "1.1.1", "Gambar 1.2:", "Tabel 2.1:". The number is no longer in the text, so a chapter added later renumbers everything after it, as in Word.
+  - Level 1 keeps the source's numeral style and words ("BAB {number}" in Roman capitals); deeper levels are the editor's dotted digits.
+  - A heading the source leaves unnumbered, such as KATA PENGANTAR, follows a profile of its own with numbering off.
+  - A caption's label, its chapter number and the separator after the number come from its SEQ field, or from its text when it has none; its own words stay as text. A caption under a table is a table caption.
+  - Lists keep their numerals, start, nesting, restarts and markers ("a.", "1)").
+  - A reference to a heading or a caption becomes the editor's cross-reference, showing the number, the title or both, as the source's field did.
+  - The importer works out the number the editor will draw for every heading, caption and numbered list item, and reports each one that differs from the source's, with both numbers.
+- `What Comes Across`:
+  - headings, and paragraphs with their alignment, spacing, line height and first-line indent;
+  - bold, italic, underline, strike, superscript and subscript, raised and lowered text, fonts, sizes, colours, highlighting and links, a style's own italic and colour included;
+  - tables with their header rows, merged cells, column widths, shading and borders;
+  - pictures at their size and alignment, a small one in its sentence;
+  - equations, converted to LaTeX, as the editor's math: inline in a sentence, block on a line of its own;
+  - text boxes, as the editor's text boxes, at their size and colours;
+  - bar, column, line, area, pie, doughnut and scatter charts, as the editor's charts, from the data they keep;
+  - shapes, WordArt, SmartArt, other charts and cropped or rotated pictures, as pictures LibreOffice draws at their size;
+  - footnotes and endnotes;
+  - page breaks, and sections with their own paper, orientation, margins and page numbering;
+  - a section in columns, as the editor's columns: split at its column breaks, or, where it has too few, shared out between whole blocks by the heights LibreOffice lays them out at;
+  - the page number with the words around it ("Halaman {number} dari {total}"), its place and its format;
+  - the page colour, line numbers and a watermark;
+  - tracked changes, accepted, as the source shows its final text;
+  - a table of contents, as the editor's own.
+- `Profiles`: each style the document uses becomes a profile: Normal becomes Normal (Text), Heading 1 to 6 become Title 1 to 6, Caption becomes Figure and Table, and every other style becomes a profile of its own name. A paragraph carries only what differs from its profile, and a profile names one font a browser can find.
+- `What Is Lost, And Said`: what the editor has no feature for is left out, and every import prints what it left out or changed, how often, and where (each place, when there are a few; each section in columns, say):
+  - left, right and hanging indents;
+  - header and footer content other than the page number, no number on the first page only, and different odd and even pages (their height is kept: the margins are where LibreOffice lays the text);
+  - comments;
+  - text wrapping round floating pictures and boxes;
+  - a layout change at a continuous section break, and text flowing from one column into the next;
+  - paragraph borders and shading, and drop capitals;
+  - tab stop positions;
+  - cell alignment and text direction, and table alignment;
+  - double, dotted and wavy underlines, text effects and small capitals;
+  - page borders;
+  - heading levels 7 to 9;
+  - custom note marks;
+  - page-reference and date fields, kept as the text they showed;
+  - hidden text, left out on purpose.
+- `LibreOffice`: needed for .doc files, EMF and WMF pictures, drawings, measuring text set in columns, and laying out headers and footers that may not fit. It runs with a profile of its own in a temporary folder, never the user's, and is stopped, with everything it started, if it does not finish in time. Without it a .doc is refused with a message saying so, an EMF picture is kept, a drawing is left out, columns are shared out by estimated length, a band's height is estimated from its text, and the report says which.
+- `Tests`:
+  - `tests/unit/import-*.test.mjs`, 183 tests, on 27 fixtures each in the three formats and on the test track's own documents;
+  - `tests/e2e/import-documents.cdp.mjs`, which imports three documents as .docx, .odt and .doc, opens each by mouse through the Open dialog, reads the numbers the editor draws on headings, captions and list items, the cross-references, the math, the text box, the chart, the pictures and the page numbers on every sheet, then saves with the Save button, reopens, and reads it all again. 201 of 201.
+
+  ```bash
+  npm run test:unit:import
+  npm run test:stack -- run import-documents
+  ```
+
 ### A Picture's Bubble Stays Off The Text, And Escape Closes It
 
 - `Found While Checking Inline Pictures`: a selected picture's bubble stood above the picture. Under a line of text, it hid that line: a click on a word there, or on an inline picture in it, pressed one of the bubble's buttons instead, Flip as it happened.
