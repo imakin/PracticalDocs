@@ -16,7 +16,8 @@
  *   test, and with a cache of its own.
  * - Each storage server is a copy of `storage-server/*.js` in a folder of its own with an empty `data/`.
  *   The server keeps its documents in the `data/` beside its own `server.js`, so one started from
- *   `editor/storage-server` would write into the writer's documents.
+ *   `editor/storage-server` would write into the writer's documents. Beside the copies, `tools` links
+ *   to this tree's `tools/`, where the server finds the importer as it does in the checkout.
  *
  * Commands, run from anywhere:
  *
@@ -197,6 +198,9 @@ const up = async () => {
   const state = { root, pids: {}, env: {} }
   const save = () => fs.writeFileSync(statePath(root), JSON.stringify(state, null, 2))
   try {
+    // The server loads the importer from `../tools/import`, beside its own folder as in the checkout:
+    // a link to this tree's, which the copies share. Removing the stack removes the link, not the tools.
+    fs.symlinkSync(path.join(ED, 'tools'), path.join(root, 'tools'))
     for (const [name, port] of [['storage-a', portA], ['storage-b', portB]]) {
       const dir = path.join(root, name)
       fs.mkdirSync(path.join(dir, 'data'), { recursive: true })

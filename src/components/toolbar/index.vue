@@ -116,6 +116,16 @@
                 Open Document...
               </t-button>
               <t-button
+                v-if="importEnabled"
+                size="small"
+                theme="default"
+                variant="outline"
+                data-testid="import-document"
+                @click="triggerImport"
+              >
+                Import Document...
+              </t-button>
+              <t-button
                 size="small"
                 theme="danger"
                 variant="outline"
@@ -178,6 +188,11 @@
           </div>
         </template>
       </t-popup>
+      <!--
+        The file chooser and the dialogs of Import Document..., outside the popup, which closes when
+        the button is pressed: they are drawn in the editor container, and add nothing here.
+      -->
+      <menus-toolbar-base-import-document v-if="importEnabled" ref="importDocument" />
       <t-dropdown
         trigger="click"
         size="small"
@@ -280,6 +295,18 @@ const triggerLoadModal = () => {
   rememberCurrentServerUrl()
   statusPopup = false
   openLoadDialog()
+}
+
+// A Word or OpenDocument file, imported by the server of the Server API URL, the one Open reads.
+const importEnabled = computed(
+  () => !options.value.disableExtensions?.includes('import-document'),
+)
+const importDocument = ref(null)
+const triggerImport = () => {
+  rememberCurrentServerUrl()
+  statusPopup = false
+  // In the press itself: a browser opens a file chooser only for a press.
+  importDocument.value?.choose()
 }
 
 const confirmNewDocument = () => {

@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
+  isDocumentFolder,
   listDocuments,
   MAX_NAME,
   readDocumentAsset,
@@ -187,6 +189,243 @@ const refuse = (res, name, problem) => {
   sendJson(res, 400, { success: false, message: `'${shown}' is refused: ${problem}.` })
 }
 
+// ---------------------------------------------------------------------------------------------
+// Importing a Word (.docx, .doc) or OpenDocument (.odt) file as a document folder, with the code
+// tools/import's command line runs: `importDocument` reads it, `nameAndTitle` names it as the
+// editor's own save names a document of that title, and `saveToData` writes it with this server's
+// own `writeDocument`, so the first Save of the opened document writes back to the same folder.
+// ---------------------------------------------------------------------------------------------
+
+// The importer sits beside this folder in the editor's checkout, and is loaded at the first import:
+// a server copied somewhere without it still saves and opens documents, and says it cannot import.
+const IMPORTER = path.join(__dirname, '..', 'tools', 'import')
+// A thesis with its pictures is a few tens of megabytes; the whole file is held in memory.
+const MAX_IMPORT_BYTES = 64 * 1024 * 1024
+// An import whose name is taken is held while the writer chooses Replace or a copy, so the file is
+// neither sent nor read again: for this long, and no more than this many at once.
+const HOLD_MS = 10 * 60 * 1000
+const MAX_HELD = 2
+
+let importer = null
+const loadImporter = async () => {
+  if (!importer) {
+    const [index, write, soffice] = await Promise.all(
+      ['index.mjs', 'write.mjs', 'soffice.mjs'].map((file) => import(pathToFileURL(path.join(IMPORTER, file)).href)),
+    )
+    importer = { ...index, ...write, ...soffice }
+  }
+  return importer
+}
+
+// One import at a time. LibreOffice, which lays out pages and draws pictures for an import, takes a
+// processor of its own, and two imports of one name must not both find it free.
+let importQueue = Promise.resolve()
+const oneImportAtATime = (work) => {
+  const run = importQueue.then(work, work)
+  importQueue = run.catch(() => {})
+  return run
+}
+
+const held = new Map()
+const holdImport = (entry) => {
+  const now = Date.now()
+  for (const [token, each] of held) if (each.until < now) held.delete(token)
+  while (held.size >= MAX_HELD) held.delete(held.keys().next().value)
+  const token = randomUUID()
+  held.set(token, { ...entry, until: now + HOLD_MS })
+  return token
+}
+const takeHeld = (token) => {
+  const entry = held.get(token)
+  held.delete(token)
+  return entry && entry.until >= Date.now() ? entry : null
+}
+
+// The body as bytes, up to `limit`; past it the rest is read and dropped, so the client is answered
+// once it has sent its file, where a browser reports a connection closed under an upload as a
+// network failure, not as the refusal.
+const readUpload = (req, limit) =>
+  new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size <= limit) chunks.push(chunk)
+      else chunks.length = 0
+    })
+    req.on('end', () => resolve(size > limit ? { size, tooLarge: true } : { size, bytes: Buffer.concat(chunks) }))
+    req.on('error', reject)
+  })
+
+const megabytes = (bytes) => `${Math.round(bytes / (1024 * 1024))} MB`
+
+// A message from the importer, without a path on this computer. LibreOffice's own output repeats the
+// command it was given, with its temporary folder, and is cut short, so a path in it may be cut too:
+// it goes to the server's log only. Any other absolute path left is taken out.
+const withoutPaths = (text) =>
+  String(text || '')
+    .replace(/^(LibreOffice stopped with code [^:]*):[\s\S]*$/, "$1. Its output is in the storage server's log.")
+    .replaceAll(/(?<![\w.])\/[^\s'"]+/g, '<path>')
+
+// The first title not taken: "Thesis copy", "Thesis copy 2", ..., by the name the editor saves each
+// under. A name is taken by anything in the data folder, a document or not.
+const freeCopyTitle = async (title, storedFilename) => {
+  for (let n = 1; n < 1000; n += 1) {
+    const candidate = n === 1 ? `${title} copy` : `${title} copy ${n}`
+    const taken = await fs.lstat(path.join(DATA_DIR, storedFilename(candidate))).then(
+      () => true,
+      () => false,
+    )
+    if (!taken) return candidate
+  }
+  return null
+}
+
+// The file's name as the client gave it, for messages and the title of a file with none of its own:
+// its last part only, without control characters, and not endless.
+const uploadName = (value) => {
+  const last = String(value || '').split(/[/\\]/).pop().replaceAll(/[\u0000-\u001f\u007f]/g, '').trim()
+  return last.slice(0, 200) || 'document'
+}
+
+const importAnswer = async (res, { result, name, title, file, replace }) => {
+  const { storedFilename } = importer
+  const documents = { isDocumentFolder, writeDocument }
+  try {
+    const saved = await importer.saveToData(DATA_DIR, name, { ...result, title }, { replace, documents })
+    sendJson(res, 200, {
+      success: true,
+      name,
+      filename: name,
+      title,
+      format: result.format,
+      message: `${file} was imported as '${name}'.`,
+      documentSha256: saved.documentSha256,
+      counts: result.counts,
+      // What the import dropped or changed, and what it estimated where LibreOffice was not there to
+      // measure: the same entries the command line prints.
+      report: result.report,
+    })
+  } catch (error) {
+    if (!(error instanceof importer.SaveError)) throw error
+    if (error.code === 'EEXISTS' || error.code === 'ENOTDOCUMENT') {
+      const suggestedTitle = await freeCopyTitle(title, storedFilename)
+      const token = holdImport({ result, name, title, file })
+      sendJson(res, 409, {
+        success: false,
+        code: error.code,
+        name,
+        title,
+        suggestedTitle,
+        suggestedName: suggestedTitle && storedFilename(suggestedTitle),
+        held: token,
+        // A folder that is not a document is never replaced: only another name will do.
+        replaceable: error.code === 'EEXISTS',
+        message:
+          error.code === 'EEXISTS'
+            ? `A document named '${name}' already exists on this server.`
+            : `'${name}' is taken by a folder in the data folder that is not a document; it is never replaced.`,
+      })
+      return
+    }
+    const problem =
+      error.code === 'ENAME'
+        ? `'${String(name).slice(0, 80)}' cannot be a document name: give a shorter title, or one that does not begin with a dot.`
+        : error.code === 'ESYMLINK'
+          ? `'${name}' is a link in the data folder, and an import never writes through a link.`
+          : 'it could not be saved.'
+    sendJson(res, 400, { success: false, code: error.code, message: `The import is refused: ${problem}` })
+  }
+}
+
+const importRoute = async (req, res, url) => {
+  const params = url.searchParams
+  const token = params.get('held')
+  const replace = params.get('replace') === '1' || params.get('replace') === 'true'
+  const givenTitle = (params.get('title') || '').trim()
+
+  if (token) {
+    // The rest of an import held for its name: Replace, or a copy under another title.
+    await readUpload(req, 0)
+    const entry = takeHeld(token)
+    if (!entry) {
+      sendJson(res, 410, {
+        success: false,
+        code: 'EIMPORTGONE',
+        message: 'This import is no longer waiting: it was answered already, or waited more than 10 minutes. Import the file again.',
+      })
+      return
+    }
+    await oneImportAtATime(async () => {
+      const { nameAndTitle } = importer
+      const { name, title } = givenTitle ? nameAndTitle({ title: givenTitle }) : entry
+      await importAnswer(res, { ...entry, name, title, replace })
+    })
+    return
+  }
+
+  const file = uploadName(params.get('file'))
+  const upload = await readUpload(req, MAX_IMPORT_BYTES)
+  if (upload.tooLarge) {
+    sendJson(res, 413, {
+      success: false,
+      code: 'EIMPORTSIZE',
+      message: `${file} is larger than ${megabytes(MAX_IMPORT_BYTES)}, the largest file this server imports.`,
+    })
+    return
+  }
+  if (!upload.size) {
+    sendJson(res, 400, { success: false, code: 'EIMPORTEMPTY', message: `The import is refused: ${file} is empty.` })
+    return
+  }
+
+  try {
+    await loadImporter()
+  } catch (error) {
+    console.error('The importer could not be loaded:', error)
+    sendJson(res, 501, {
+      success: false,
+      code: 'EIMPORTER',
+      message: 'This server cannot import documents: tools/import is not beside it, or its packages are not installed.',
+    })
+    return
+  }
+
+  await oneImportAtATime(async () => {
+    const { ImportError, MissingSofficeError, importDocument, nameAndTitle } = importer
+    let result
+    try {
+      result = await importDocument(upload.bytes, { filename: file, title: givenTitle })
+    } catch (error) {
+      if (error instanceof ImportError) {
+        sendJson(res, 415, { success: false, code: 'EIMPORTTYPE', message: withoutPaths(error.message) })
+      } else if (error instanceof MissingSofficeError) {
+        sendJson(res, 422, {
+          success: false,
+          code: 'ENOSOFFICE',
+          message: `${file} is a .doc file, which this server reads with LibreOffice, and LibreOffice is not installed on it. Save the file as .docx or .odt and import that.`,
+        })
+      } else {
+        console.error(`Import of ${file} failed:`, error)
+        sendJson(res, 422, {
+          success: false,
+          code: 'EIMPORTFAILED',
+          message: `${file} could not be imported: ${withoutPaths(error.message)}`,
+        })
+      }
+      return
+    }
+    let named
+    try {
+      named = nameAndTitle({ title: result.title, fallbackTitle: file.replace(/\.[^.]*$/, '') })
+    } catch (error) {
+      sendJson(res, 400, { success: false, code: 'ENAME', message: `The import is refused: ${error.message}` })
+      return
+    }
+    await importAnswer(res, { result, ...named, file, replace })
+  })
+}
+
 const server = http.createServer(async (req, res) => {
   setCorsHeaders(res)
 
@@ -274,6 +513,12 @@ const server = http.createServer(async (req, res) => {
         // Named so the client can resend them rather than leaving a document pointing at nothing.
         missingAssets: missing,
       })
+      return
+    }
+
+    // Import a .docx, .odt or .doc file, sent as the request's body, as a document folder.
+    if (req.method === 'POST' && pathname === '/api/documents/import') {
+      await importRoute(req, res, url)
       return
     }
 

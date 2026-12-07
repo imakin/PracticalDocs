@@ -1,3 +1,22 @@
+### Word And OpenDocument Files Import From The Editor
+
+- `New`: Import Document... in the save status popup, between Open Document... and New Document, in the ribbon and the classic toolbar alike. It opens a file chooser for .docx, .odt and .doc files. The file goes to the storage server of the Server API URL, the one Open Document... reads and Save writes to, which imports it as a document folder with the importer's own code. Then the editor opens it and shows what was imported, and every entry the importer reported dropped, changed or estimated, with its count and place.
+- `Saving It`: the document opens under its own title, and the first Save writes back to the imported folder. With a second server set, that first Save copies it there too.
+- `A Taken Name`: the editor asks. Replace imports over the document of that name; Import as a Copy imports under a title it suggests ("Thesis copy", "Thesis copy 2"), which can be changed; Cancel writes nothing. The server keeps the import while it waits, so the file is not sent or read again. A folder of that name that is not a document is never replaced.
+- `Refused, And Why`: a file that is not a .docx, .odt or .doc, an empty one, and one larger than 64 MB are refused, with the reason in a dialog. A server without LibreOffice refuses a .doc and says to save it as .docx or .odt; a .docx or .odt still imports there, and the report says the headers' and footers' heights were estimated.
+- `The Server`: `POST /api/documents/import`, with the file as the body. It loads `tools/import` at the first import, so a server copied without it still saves and opens documents, and says it cannot import. One import runs at a time. No answer names a folder on the server; LibreOffice's output goes to the server's log.
+- `Packages`: `fflate` and `@xmldom/xmldom` are now dependencies, since the server uses them.
+- `Tests`:
+  - `tests/unit/storage-import.test.mjs`, 13 tests, against throwaway server copies: the folder the route writes is the command line's, a taken name waits for an answer, imports run one at a time, refusals write nothing, LibreOffice's absence and its failure, and a server without the importer;
+  - `tests/e2e/import-in-the-app.cdp.mjs`, which presses Import Document..., answers the file chooser, reads the progress and the report, checks the opened page, saves and reopens; then Cancel, Import as a Copy and Replace on a taken name, two refused files, a server without LibreOffice, a second server, and the classic toolbar.
+
+  ```bash
+  npm run test:unit:import-route
+  npm run test:stack -- run import-in-the-app
+  ```
+
+- `Where`: `storage-server/server.js`, `tools/import/write.mjs`, `src/components/menus/toolbar/base/import-document.vue`, `src/components/menus/toolbar/base/open-json.vue`, `src/components/toolbar/index.vue`, `src/utils/load-from-server.js`, `tests/stack.mjs`, `package.json`, `package-lock.json`, `README.md`, and the two tests.
+
 ### Word And OpenDocument Files Import As Documents
 
 - `New`: `tools/import/cli.mjs` turns a .docx, .odt or .doc file into a document folder: `document.html`, `settings.json`, `checksums.txt` and `assets/`, as the editor's own save leaves one. It is a command for now; the File menu comes next.

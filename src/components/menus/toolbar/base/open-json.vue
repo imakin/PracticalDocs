@@ -83,8 +83,8 @@
 
 <script setup>
 import { useDocumentDialogs } from '@/composables/document-dialogs'
-import { resolveAssets, serverBaseUrl } from '@/utils/document-assets'
-import { extractDocumentHtml } from '@/utils/profile-stylesheet'
+import { serverBaseUrl } from '@/utils/document-assets'
+import { loadServerDocument } from '@/utils/load-from-server'
 
 const openDocumentFile = inject('openDocumentFile')
 const pageOptions = inject('page')
@@ -159,61 +159,9 @@ const loadDocumentFromServer = async (doc) => {
   try {
     const baseUrl = getServerBaseUrl()
     const name = doc.filename || doc.id
-    const response = await fetch(`${baseUrl}/api/documents/load?id=${encodeURIComponent(name)}`)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const data = await response.json()
-    if (!data.success || !data.document) {
-      throw new Error(data.message || 'Failed to load the document.')
-    }
-    const payload = data.document
-
-    // Documents stored before this format carry a snapshot; the current one stores HTML and settings.
-    // A stored document carries its own stylesheet. It must not reach the parser, or the CSS is
-    // imported as document text.
-    const content =
-      payload.snapshot?.content ||
-      payload.json ||
-      (payload.html ? extractDocumentHtml(payload.html) : '') ||
-      ''
-    // Stored page settings can be incomplete, and older files carry none at all. Fill the gaps from
-    // the settings already in effect rather than refusing to open the document.
-    const storedPage = payload.pageSettings || payload.snapshot?.page || {}
-    const current = JSON.parse(JSON.stringify(pageOptions.value))
-    const page = {
-      ...current,
-      ...storedPage,
-      size: { ...current.size, ...(storedPage.size || {}) },
-      margin: { ...current.margin, ...(storedPage.margin || {}) },
-      watermark: { ...current.watermark, ...(storedPage.watermark || {}) },
-    }
-    const profiles =
-      (Array.isArray(payload.profiles) && payload.profiles.length > 0
-        ? payload.profiles
-        : payload.snapshot?.profiles) || []
-
-    let snapshot = {
-      format: 'umodoc',
-      formatVersion: 1,
-      editorVersion: '11.0.4',
-      savedAt: payload.savedAt || new Date().toISOString(),
-      document: { title: payload.title || name },
-      content,
-      page,
-      profiles,
-      ...(payload.markdownStyles || payload.snapshot?.markdownStyles
-        ? {
-            markdownStyles:
-              payload.markdownStyles || payload.snapshot.markdownStyles,
-          }
-        : {}),
-    }
-    // Media sits beside the document as ordinary files, referenced by a relative path. Point those at
-    // the server this document just came from so the editor can fetch them.
-    snapshot = resolveAssets(snapshot, baseUrl, payload.filename || name)
-
-    // The sha256 of the server's document.html, for the toolbar to show a piece of. A server from
-    // before the field sends none, and then nothing is shown.
-    await openDocumentFile(snapshot, { checksum: data.documentSha256 })
+    const { snapshot, checksum } = await loadServerDocument(baseUrl, name, pageOptions.value)
+    // The sha256 of the server's document.html, for the toolbar to show a piece of.
+    await openDocumentFile(snapshot, { checksum })
     closeLoadDialog()
   } catch (err) {
     console.error('Failed to load document from server:', err)

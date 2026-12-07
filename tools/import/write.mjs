@@ -15,7 +15,17 @@ import path from 'node:path'
 
 import { isDocumentFolder, writeDocument } from '../../storage-server/documents.js'
 
-export class SaveError extends Error {}
+/**
+ * A save refused, with nothing written. `code` says why, for a caller that words it in its own terms
+ * (the storage server's import route, which never shows a client where its data folder is):
+ * ENAME, ENODATA, ESYMLINK, ENOTDOCUMENT, EEXISTS, ESERVER.
+ */
+export class SaveError extends Error {
+  constructor(message, code = 'ESAVE') {
+    super(message)
+    this.code = code
+  }
+}
 
 const MAX_NAME = 255
 
@@ -54,6 +64,7 @@ export const nameAndTitle = ({ name, title, fallbackTitle }) => {
   if (given && titled && storedFilename(titled) !== storedFilename(given)) {
     throw new SaveError(
       `The editor saves a document titled "${titled}" as "${storedFilename(titled)}", not "${storedFilename(given)}". Give one of --name and --title, or two that agree.`,
+      'ENAME',
     )
   }
   const finalTitle = titled || given || String(fallbackTitle || '').trim() || 'document'
@@ -63,10 +74,13 @@ export const nameAndTitle = ({ name, title, fallbackTitle }) => {
 // A name of dots alone is a folder above the data folder, and one that starts with a dot is hidden
 // and looks like the server's own unfinished files: neither is a document's name.
 export const checkName = (name) => {
-  if (/^\./.test(name) || !name) throw new SaveError(`"${name}" cannot be a document name.`)
+  if (/^\./.test(name) || !name) throw new SaveError(`"${name}" cannot be a document name.`, 'ENAME')
   // The longest name a file system takes for one folder; the storage server refuses a longer one.
   if (Buffer.byteLength(name) > MAX_NAME) {
-    throw new SaveError(`"${name.slice(0, 40)}..." is longer than ${MAX_NAME} bytes, the longest folder name a file system takes. Give a shorter --title or --name.`)
+    throw new SaveError(
+      `"${name.slice(0, 40)}..." is longer than ${MAX_NAME} bytes, the longest folder name a file system takes. Give a shorter --title or --name.`,
+      'ENAME',
+    )
   }
 }
 
@@ -84,27 +98,37 @@ const payloadFor = (name, result) => ({
 const assetsFor = (result) =>
   result.assets.map(({ name, type, bytes }) => ({ name, type, data: Buffer.from(bytes).toString('base64') }))
 
-export const saveToData = async (dataDir, name, result, { replace = false } = {}) => {
+/**
+ * `documents` is the storage server's own module, for the server to pass its loaded copy: a save and
+ * an import of one document are then put in order by one queue (`writeDocument` keeps saves of a
+ * document in order within the module that runs them).
+ */
+export const saveToData = async (
+  dataDir,
+  name,
+  result,
+  { replace = false, documents = { isDocumentFolder, writeDocument } } = {},
+) => {
   checkName(name)
   const stat = await fs.stat(dataDir).catch(() => null)
-  if (!stat?.isDirectory()) throw new SaveError(`The data folder ${dataDir} does not exist.`)
+  if (!stat?.isDirectory()) throw new SaveError(`The data folder ${dataDir} does not exist.`, 'ENODATA')
   const folder = path.join(dataDir, name)
   // A link planted in the data folder leads out of it; it is never written through.
   for (const each of [folder, path.join(folder, 'assets')]) {
     const link = await fs.lstat(each).catch(() => null)
-    if (link?.isSymbolicLink()) throw new SaveError(`${each} is a symbolic link; nothing was written.`)
+    if (link?.isSymbolicLink()) throw new SaveError(`${each} is a symbolic link; nothing was written.`, 'ESYMLINK')
   }
   const exists = await fs.stat(folder).then(
     () => true,
     () => false,
   )
-  if (exists && !(await isDocumentFolder(dataDir, name))) {
-    throw new SaveError(`${folder} exists and is not a document folder; nothing was written.`)
+  if (exists && !(await documents.isDocumentFolder(dataDir, name))) {
+    throw new SaveError(`${folder} exists and is not a document folder; nothing was written.`, 'ENOTDOCUMENT')
   }
   if (exists && !replace) {
-    throw new SaveError(`A document named "${name}" already exists in ${dataDir}. Use --replace to replace it.`)
+    throw new SaveError(`A document named "${name}" already exists in ${dataDir}. Use --replace to replace it.`, 'EEXISTS')
   }
-  const saved = await writeDocument(dataDir, name, payloadFor(name, result), assetsFor(result))
+  const saved = await documents.writeDocument(dataDir, name, payloadFor(name, result), assetsFor(result))
   return { name, folder, documentSha256: saved.documentSha256 }
 }
 
@@ -119,11 +143,11 @@ export const saveToServer = async (url, name, result, { replace = false } = {}) 
     const response = await fetch(`${base}/api/documents/list`)
     listing = await response.json()
   } catch (error) {
-    throw new SaveError(`The server at ${base} did not answer: ${error.message}`)
+    throw new SaveError(`The server at ${base} did not answer: ${error.message}`, 'ESERVER')
   }
   const exists = (listing?.documents || []).some((doc) => doc.filename === name || doc.id === name)
   if (exists && !replace) {
-    throw new SaveError(`A document named "${name}" already exists on ${base}. Use --replace to replace it.`)
+    throw new SaveError(`A document named "${name}" already exists on ${base}. Use --replace to replace it.`, 'EEXISTS')
   }
   const payload = payloadFor(name, result)
   const response = await fetch(`${base}/api/documents/save`, {
@@ -142,7 +166,7 @@ export const saveToServer = async (url, name, result, { replace = false } = {}) 
   })
   const answer = await response.json().catch(() => ({}))
   if (!response.ok || !answer.success) {
-    throw new SaveError(`The server did not save the document: ${answer.message || response.status}`)
+    throw new SaveError(`The server did not save the document: ${answer.message || response.status}`, 'ESERVER')
   }
   return { name: answer.filename, url: base, documentSha256: answer.documentSha256 }
 }

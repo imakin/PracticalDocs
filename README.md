@@ -146,6 +146,11 @@ screen -ls
    ...*), choose `practicaldocs-server` under **Save Destination**, and set **Server API URL** to
    `http://<your-server>:3001/api/documents/save`. Each browser remembers it.
 
+4. **Import Word and OpenDocument files.** In the same popup, **Import Document...** sends a .docx,
+   .odt or .doc file to that server, which imports it as a document folder, opens it, and reports
+   what it left out or changed. A .doc file needs LibreOffice (`soffice`) on the server's computer;
+   without it the server refuses .doc files and estimates the height of headers and footers.
+
 ## History
 
 The 1506 upstream commits before this fork are squashed into one root commit, `d1bd176`, which names
